@@ -31,10 +31,12 @@ import math
 import re
 import unicodedata
 
-# Cargar variables de entorno
+# Cargar variables de entorno y registrar subcarpetas modulares (IA, IA/VOZ, MOTORES, VISION, WEB_DB)
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-if _BASE_DIR not in sys.path:
-    sys.path.insert(0, _BASE_DIR)
+for _sub in ("", "IA", os.path.join("IA", "VOZ"), "MOTORES", "VISION", "WEB_DB"):
+    _ruta_sub = os.path.join(_BASE_DIR, _sub) if _sub else _BASE_DIR
+    if os.path.isdir(_ruta_sub) and _ruta_sub not in sys.path:
+        sys.path.insert(0, _ruta_sub)
 _PARENT_DIR = os.path.dirname(_BASE_DIR)
 if _PARENT_DIR not in sys.path:
     sys.path.insert(0, _PARENT_DIR)
@@ -47,7 +49,9 @@ except Exception as _e_va:
     print(f"⚠️ [Visión] Advertencia: No se pudo importar vision_alargada ({_e_va}). Se usará modo monocámara.")
     TIENE_VISION_ALARGADA = False
 
-_DIR_REACCIONES = os.path.join(_BASE_DIR, "audio_cache_reacciones")
+_DIR_REACCIONES = os.path.join(_BASE_DIR, "IA", "VOZ", "audio_cache_reacciones")
+if not os.path.isdir(_DIR_REACCIONES):
+    _DIR_REACCIONES = os.path.join(_BASE_DIR, "audio_cache_reacciones")
 
 # Reacciones inmediatas pre-cacheadas para eliminar silencios incómodos
 REACCIONES_EN_PREGUNTA = [
@@ -154,8 +158,8 @@ except Exception:
 # =============================================================================
 CATALOGO_SPONSORS_QR = {
     "deleite": {"file": "qr_deleite.png", "code": "ORBIT5", "label": "Deleite Automercado (Lechería, VZ)", "desc": "5% OFF EN AUTOMERCADO"},
-    "casita_blanca": {"file": "qr_casita_blanca.png", "code": "ORBIT-CASITA", "label": "La Casita Blanca (Santurce, PR)", "desc": "PIÑA COLADA GRATIS"},
-    "casita": {"file": "qr_casita_blanca.png", "code": "ORBIT-CASITA", "label": "La Casita Blanca (Santurce, PR)", "desc": "PIÑA COLADA GRATIS"},
+    "casita_blanca": {"file": "qr_casita_blanca.png", "code": "ORBIT-CASITA", "label": "La Casita Blanca (Santurce, PR)", "desc": "15% DE DESCUENTO"},
+    "casita": {"file": "qr_casita_blanca.png", "code": "ORBIT-CASITA", "label": "La Casita Blanca (Santurce, PR)", "desc": "15% DE DESCUENTO"},
     "chocobar": {"file": "qr_chocobar_cortes.png", "code": "ORBIT-CHURROS", "label": "Chocobar Cortés (San Juan, PR)", "desc": "CHURROS CON CHOCOLATE GRATIS"},
     "hacienda": {"file": "qr_hacienda_munoz.png", "code": "ORBIT-HACIENDA", "label": "Hacienda Muñoz (San Lorenzo, PR)", "desc": "TOUR CAFETALERO 2x1 & CAFÉ GRATIS"},
     "toroverde": {"file": "qr_toroverde.png", "code": "ORBIT-TORO", "label": "ToroVerde Adventure Park (Orocovis, PR)", "desc": "PASE AVENTURA 2x1 EN TIROLESAS"},
@@ -314,11 +318,12 @@ class MotorVision:
 
     def _iniciar_detector(self):
         # 1. Intentar cargar modelo YuNet ONNX
-        ruta_yunet = os.path.join(_BASE_DIR, "yunet.onnx")
+        ruta_yunet = os.path.join(_BASE_DIR, "VISION", "yunet.onnx")
         if not os.path.exists(ruta_yunet):
-            r_alt = os.path.join(os.path.dirname(_BASE_DIR), "yunet.onnx")
-            if os.path.exists(r_alt):
-                ruta_yunet = r_alt
+            for r_alt in (os.path.join(_BASE_DIR, "yunet.onnx"), os.path.join(os.path.dirname(_BASE_DIR), "yunet.onnx")):
+                if os.path.exists(r_alt):
+                    ruta_yunet = r_alt
+                    break
 
         if os.path.exists(ruta_yunet) and hasattr(cv2, "FaceDetectorYN"):
             try:
@@ -676,14 +681,18 @@ class OrbitFullRobot:
         self.silencios_consecutivos = 0
         self.ejecutando = True
 
-        # Determinar estado de conexión
-        online = False if forzar_offline else hay_conexion_internet()
-        self.modo_offline = not online
-        if self.modo_offline:
-            print("🌐 [Orbit Full] MODO 100% OFFLINE ACTIVADO (Sin internet o --offline).")
-            print("🇺🇸 [Orbit Full] Idioma fijado estrictamente en Inglés (Kokoro TTS am_echo + RAG Cultural In-Memory).")
+        # Determinar estado de conexión automáticamente al inicio
+        self.forzar_offline = forzar_offline
+        if forzar_offline:
+            self.modo_offline = True
+            print("🌐 [Orbit Full] MODO OFFLINE FORZADO POR PARÁMETRO (--offline).")
         else:
-            print("🌐 [Orbit Full] Conexión a Internet verificada: Modo Online Activado.")
+            hay_net = hay_conexion_internet()
+            self.modo_offline = not hay_net
+            if self.modo_offline:
+                print("🌐 [Orbit Full] Sin conexión a internet detectada al inicio. Activando Modo 100% Offline automático.")
+            else:
+                print("🌐 [Orbit Full] ¡Conexión a Internet verificada! Modo Online Activado con normalidad.")
 
         # 0. Motor Facial en Proceso Independiente (MultiProcessing a 60 FPS)
         self.cara = OrbitFaceBackground(fullscreen=self.pantalla_completa)
@@ -713,15 +722,36 @@ class OrbitFullRobot:
             try:
                 from offlinevoice import OfflineVoice
                 self.voz = OfflineVoice(lang_code='a', voice='am_echo')
+                print("🔊 [Orbit Full] Voz offline Kokoro TTS (am_echo) activada.")
             except Exception as e:
-                print(f"⚠️ [Orbit Full] Error cargando Kokoro TTS: {e}")
+                print(f"⚠️ [Orbit Full] Error cargando Kokoro TTS: {e}. Probando motor fallback...")
+                try:
+                    from voz_piper import VozPiper
+                    self.voz = VozPiper(forzar_local=True)
+                except Exception:
+                    try:
+                        from voz import Voz
+                        self.voz = Voz()
+                    except Exception:
+                        pass
         else:
             try:
                 self.voz = VozElevenLabs()
             except Exception as e:
                 print(f"⚠️ [Orbit Full] Falló ElevenLabs ({e}), activando voz local Kokoro TTS...")
-                from offlinevoice import OfflineVoice
-                self.voz = OfflineVoice(lang_code='a', voice='am_echo')
+                try:
+                    from offlinevoice import OfflineVoice
+                    self.voz = OfflineVoice(lang_code='a', voice='am_echo')
+                except Exception:
+                    try:
+                        from voz_piper import VozPiper
+                        self.voz = VozPiper()
+                    except Exception:
+                        try:
+                            from voz import Voz
+                            self.voz = Voz()
+                        except Exception:
+                            pass
 
         # 4. Oído / Reconocimiento de Voz (Bilingüe con prioridad nativa en Español)
         self.oido = OidoMotor() if OidoMotor else None
@@ -757,32 +787,23 @@ class OrbitFullRobot:
         except Exception as err_web:
             print(f"⚠️ [Orbit Full] No se pudo inicializar servidor web de historial: {err_web}")
 
-        # Saludos de Bienvenida (Cortos, carismáticos y receptivos)
-        if self.modo_offline:
-            self.SALUDOS = [
-                "Hello! Explorer, what would you like to know today?"
-            ]
-        else:
-            self.SALUDOS = [
-                "¡Hola! Explorador, ¿qué quieres saber hoy?"
-            ]
+        # Saludos de Bienvenida (Cortos, carismáticos y receptivos - Prioridad Inglés para Jueces WRO)
+        self.SALUDOS = [
+            "Hello! I am Orbit, your cultural robotic companion. What would you like to explore today?",
+            "Welcome! I am Orbit, ready to share the wonders of Venezuela and Puerto Rico. What would you like to know?"
+        ]
 
     def _lanzar_reaccion_puente(self, idioma="es"):
-        """Reproduce de inmediato una frase puente de espera pre-cacheada para eliminar silencios."""
-        if self.modo_offline or idioma == "en":
-            kokoro_dir = os.path.join(_DIR_REACCIONES, "kokoro_am_echo")
-            if os.path.exists(kokoro_dir):
-                archivo, texto = random.choice(KOKORO_REACCIONES_EN)
-                ruta = os.path.join(kokoro_dir, archivo)
-            else:
-                archivo, texto = random.choice(REACCIONES_EN_PREGUNTA)
-                ruta = os.path.join(_DIR_REACCIONES, archivo)
+        """Reproduce de inmediato una frase puente de espera pre-cacheada con la voz normal de Orbit para eliminar silencios."""
+        if idioma == "en":
+            archivo, texto = random.choice(REACCIONES_EN_PREGUNTA)
+            ruta = os.path.join(_DIR_REACCIONES, archivo)
         else:
             archivo, texto = random.choice(REACCIONES_ES_PREGUNTA)
             ruta = os.path.join(_DIR_REACCIONES, archivo)
 
         if os.path.exists(ruta):
-            print(f"⚡ [Orbit] Reacción inmediata (Voz am_echo): \"{texto}\"" if (self.modo_offline or idioma == "en") else f"⚡ [Orbit] Reacción inmediata: \"{texto}\"")
+            print(f"⚡ [Orbit] Reacción inmediata: \"{texto}\"")
             if sys.platform == "darwin":
                 try:
                     return subprocess.Popen(["afplay", ruta], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -955,7 +976,9 @@ class OrbitFullRobot:
     def _ciclo_saludo(self):
         self.movimiento.detener()
         if self.oido:
-            self.oido.ultimo_idioma = "es"
+            self.oido.ultimo_idioma = "en"
+        if hasattr(self, "cerebro") and self.cerebro:
+            self.cerebro.language = "en"
         saludo = random.choice(self.SALUDOS)
         print(f"\n🤖 Orbit saluda: \"{saludo}\"")
         
@@ -966,7 +989,7 @@ class OrbitFullRobot:
 
         # Hablar mediante el motor de voz configurado (Kokoro offline o ElevenLabs online)
         if self.voz:
-            self.voz.hablar(saludo)
+            self.voz.hablar(saludo, idioma="en")
             self._esperar_voz()
             time.sleep(0.4)
         
@@ -978,26 +1001,28 @@ class OrbitFullRobot:
 
     # ── 3. CICLO DE CONVERSACIÓN BILINGÜE ────────────────────────────────────
     def _ciclo_conversacion(self):
-        prompt_escucha = "Say your question or type in console ('exit' to quit):" if self.modo_offline else "Di tu pregunta o escribe en consola ('salir' para terminar):"
+        idioma_actual = getattr(self.cerebro, "language", getattr(self.oido, "ultimo_idioma", "en"))
+        prompt_escucha = "Say your question or type in console ('exit' to quit):" if (self.modo_offline or idioma_actual == "en") else "Di tu pregunta o escribe en consola ('salir' para terminar):"
         print(f"\n🎤 [Orbit Escuchando...] {prompt_escucha}")
         
         texto_usuario = ""
-        idioma = "en" if self.modo_offline else "es"
+        idioma = idioma_actual
 
         # Expresión de escucha atenta y seguimiento visual directo en 2D
         self.seguir_ojos_activo = True
         self.cara.cambiar_expresion("escuchando")
 
         try:
-            # Escucha con timeout de 12 segundos y pausa ágil de 0.75s (configurable por .env)
-            pausa_vad = float(os.getenv("ORBIT_PAUSA_SILENCIO", "0.75"))
+            # En modo offline: pausa de silencio más amplia (2.2s) para hablar sin cortes; online: 0.75s
+            pausa_vad = float(os.getenv("ORBIT_PAUSA_SILENCIO_OFFLINE", "2.2")) if self.modo_offline else float(os.getenv("ORBIT_PAUSA_SILENCIO", "0.75"))
+            timeout_vad = 15.0 if self.modo_offline else 12.0
             if self.oido and getattr(self.oido, "disponible", True):
                 res = None
                 try:
                     if hasattr(self.oido, "escuchar_dual") and callable(self.oido.escuchar_dual):
-                        res = self.oido.escuchar_dual(timeout=12.0, pausa_silencio=pausa_vad, forzar_offline=self.modo_offline)
+                        res = self.oido.escuchar_dual(timeout=timeout_vad, pausa_silencio=pausa_vad, forzar_offline=self.modo_offline)
                     elif hasattr(self.oido, "escuchar") and callable(self.oido.escuchar):
-                        res = self.oido.escuchar(timeout=12.0, pausa_silencio=pausa_vad, forzar_offline=self.modo_offline)
+                        res = self.oido.escuchar(timeout=timeout_vad, pausa_silencio=pausa_vad, forzar_offline=self.modo_offline)
                     else:
                         res = ("", "en" if self.modo_offline else "es")
                 except Exception as err_escucha:
@@ -1029,38 +1054,20 @@ class OrbitFullRobot:
 
         texto_usuario = (texto_usuario or "").strip()
         if texto_usuario and texto_usuario != "__TIMEOUT__":
-            # Clasificación inteligente de idioma en tiempo real (Español vs Inglés)
-            t_low = texto_usuario.lower()
-            tiene_caracteres_es = any(c in t_low for c in "áéíóúñ¿¡")
-            patrones_en = [
-                r"\b(open|close|command|center|fleet|i\s+love\s+you|love\s+you)\b",
-                r"\b(what|who|where|how|why|when|which|whose)\b",
-                r"\b(tell\s+me|can\s+you|could\s+you|would\s+you|show\s+me|give\s+me|help\s+me)\b",
-                r"\b(hello|hi|hey|good\s+morning|good\s+afternoon|good\s+evening)\b",
-                r"\b(thank\s+you|thanks|please|yes|yeah|yep|sure|okay|cool)\b",
-                r"\b(eat|food|restaurant|beach|island|culture|history|music|song|weather)\b"
-            ]
-            palabras_es_claras = {
-                "donde", "dónde", "puedo", "comer", "que", "qué", "quien", "quién", "como", "cómo",
-                "hola", "buenos", "dias", "tardes", "noches", "por", "favor", "gracias", "de",
-                "la", "el", "los", "las", "un", "una", "en", "para", "con", "del", "al", "comida",
-                "cultural", "quiero", "sabes", "dime", "cuéntame", "cuentame", "centro", "comando",
-                "cerrar", "cierra", "volver"
-            }
-            tokens_in = set(re.findall(r"\b\w+\b", t_low))
-            puntos_es = len(tokens_in.intersection(palabras_es_claras)) + (3 if tiene_caracteres_es else 0)
-            puntos_en = sum(1 for p in patrones_en if re.search(p, t_low))
-            if puntos_en > puntos_es:
+            # En modo offline con Kokoro (am_echo), operar estrictamente en inglés
+            if self.modo_offline:
                 idioma = "en"
-            elif puntos_es > puntos_en:
-                idioma = "es"
-            elif hasattr(self.cerebro, "detectar_idioma"):
-                idioma = self.cerebro.detectar_idioma(texto_usuario, idioma_previo="es")
             else:
-                idioma = "es"
+                idioma_prev = getattr(self.oido, "ultimo_idioma", getattr(self.cerebro, "language", "es"))
+                if hasattr(self.cerebro, "detectar_idioma"):
+                    idioma = self.cerebro.detectar_idioma(texto_usuario, idioma_previo=idioma_prev)
+                else:
+                    idioma = "es"
 
             if self.oido:
                 self.oido.ultimo_idioma = idioma
+            if hasattr(self, "cerebro") and self.cerebro:
+                self.cerebro.language = idioma
 
         # Caso de Silencio / Timeout en escucha
         if not texto_usuario or texto_usuario == "__TIMEOUT__":
@@ -1097,24 +1104,45 @@ class OrbitFullRobot:
 
         print(f"👤 Usuario [{idioma}]: \"{texto_usuario}\"")
 
+        # Comandos de cambio de conexión (Modo Offline / Modo Online)
+        texto_lower = texto_usuario.lower()
+        texto_limpio_modo = re.sub(r'[^\w\s]', '', texto_lower).strip()
+        es_pregunta_modo = any(texto_limpio_modo.startswith(w) for w in ["que es", "what is", "como funciona", "how does", "explica", "explain"])
+        if not es_pregunta_modo:
+            patron_offline = r"\b(modo\s+offline|offline\s+mode|activar\s+offline|cambiar\s+a\s+offline|switch\s+to\s+offline|go\s+offline|ponte\s+offline|sin\s+internet|sin\s+conexion|desconectar)\b"
+            if re.search(patron_offline, texto_limpio_modo) or texto_limpio_modo in ("offline", "modo offline", "go offline"):
+                print(f"🌐 [Orbit] Comando de cambio a MODO OFFLINE detectado: '{texto_usuario}'...")
+                self.cambiar_modo_conexion(activar_offline=True, anunciar=True, idioma=idioma)
+                return
+
+            patron_online = r"\b(modo\s+online|online\s+mode|activar\s+online|cambiar\s+a\s+online|switch\s+to\s+online|go\s+online|ponte\s+online|con\s+internet|con\s+conexion|conectar)\b"
+            if re.search(patron_online, texto_limpio_modo) or texto_limpio_modo in ("online", "modo online", "go online"):
+                print(f"🌐 [Orbit] Comando de cambio a MODO ONLINE detectado: '{texto_usuario}'...")
+                self.cambiar_modo_conexion(activar_offline=False, anunciar=True, idioma=idioma)
+                return
+
         # Caso de Comando Especial: "Centro de Comando" (Dashboard Web Local del Robot)
         texto_lower = texto_usuario.lower()
         texto_limpio = re.sub(r'[^\w\s]', '', texto_lower)
-        frases_comando = [
+        frases_comando_centro = [
             "centro de comando", "centro de mandos", "centro de mando",
             "abrir centro de comando", "abre centro de comando", "abrir centro de mando",
             "ver centro de comando", "mostrar centro de comando", "panel de control",
-            "abrir dashboard", "mostrar dashboard", "command center", "fleet command"
+            "abrir dashboard", "mostrar dashboard", "command center", "fleet command",
+            "open command center", "open the command center", "show command center",
+            "live monitor", "monitor en vivo"
         ]
-        if any(f in texto_limpio for f in frases_comando) or (
+        es_cmd_centro = any(f in texto_limpio for f in frases_comando_centro) or (
             ("centro" in texto_limpio or "command" in texto_limpio) and ("comando" in texto_limpio or "mando" in texto_limpio or "center" in texto_limpio)
-        ):
-            print(f"\n🎯 [Orbit Full] ¡Comando detectado: '{texto_usuario}' -> Activando Centro de Comando!")
+        )
+
+        if es_cmd_centro:
+            print(f"\n🎯 [Orbit] ¡Comando detectado: '{texto_usuario}' -> Activando Centro de Comando!")
             self.movimiento.detener()
             self.cara.cambiar_expresion("feliz")
             self.cara.pestaniar()
 
-            anuncio = "Abriendo centro de comando de Orbit. Aquí puedes ver mis datos actuales." if (not self.modo_offline and idioma != "en") else "Opening Orbit Fleet Command Center. Here you can see my current data."
+            anuncio = "Abriendo Centro de Comando de la Flota Orbit y telemetría de baterías." if (not self.modo_offline and idioma != "en") else "Opening Orbit Fleet Command Center and battery telemetry."
             print(f"🤖 Orbit: \"{anuncio}\"")
             if self.voz:
                 self.voz.hablar(anuncio, idioma=idioma)
@@ -1143,14 +1171,23 @@ class OrbitFullRobot:
 
         # Caso de Comando Especial: "Aprender Kari'ña" / "Aprende con Orbit" / "Duolingo"
         texto_norm_cmd = "".join(c for c in unicodedata.normalize("NFD", texto_lower) if unicodedata.category(c) != "Mn")
+        # Corrección fonética preventiva para transcripciones imprecisas de STT
+        texto_norm_cmd = re.sub(r'\b(vender\s+hablar|vender)\b', 'aprender hablar', texto_norm_cmd)
+        texto_norm_cmd = re.sub(r'\b(the\s+)?(kareens?|kareenas?|careens?)\b', 'karina', texto_norm_cmd)
         patrones_cmd_aprender = [
-            r'\b(aprender|aprende|aprendamos|estudiar|practicar)\b.*?\b(karina|carina|carino)\b',
-            r'\b(ensename|ensenar|clase|leccion|lecciones)\b.*?\b(karina|carina|carino)\b',
-            r'\b(modo\s+)?(karina|carina|carino)\b.*?\b(aprender|aprendizaje|estudiar|duolingo)\b',
+            r'\b(aprender|aprende|aprendamos|estudiar|practicar|hablar)\b.*?\b(karina|carina|carino)\b',
+            r'\b(ensename|ensenar|clase|leccion|lecciones|palabra|palabras)\b.*?\b(karina|carina|carino)\b',
+            r'\b(modo\s+)?(karina|carina|carino)\b.*?\b(aprender|aprendizaje|estudiar|duolingo|hablar)\b',
             r'\bmodo\s+(karina|carina|carino)\b',
-            r'\b(quiero|deseo|me\s+gustaria|ensename\s+a|como)\s+hablar\s+(en\s+)?(karina|carina|carino)\b',
+            r'\b(quiero|deseo|me\s+gustaria|ensename|como|puedo)\b.*?\b(hablar|aprender)\b.*?\b(karina|carina|carino)\b',
+            r'\b(quiero|deseo|me\s+gustaria|ensename|como|puedo)\b.*?\bhablar\s+(en\s+)?(karina|carina|carino)\b',
+            r'\bhablar\s+(en\s+)?(karina|carina|carino)\b',
+            r'\b(lengua|idioma|vocabulario)\s+(en\s+|de\s+los\s+|de\s+la\s+)?(karina|carina|carino)\b',
             r'\b(duolingo|duolingorbit|aprende\s+con\s+orbit)\b',
-            r'\b(learn|study|practice|teach\s+me)\b.*?\b(karina|indigenous)\b',
+            r'\b(learn|study|practice|teach\s+me|speak|talk|how\s+to\s+speak)\b.*?\b(karina|carina|carino|indigenous|koreans?|corians?)\b',
+            r'\b(want\s+to|wanna|like\s+to)\s+(learn|speak|talk|one).*?\b(karina|carina|carino|indigenous|koreans?|corians?)\b',
+            r'\b(language|words?|tongue)\s+(from|of|in)\s+(the\s+)?(karina|carina|carino|indigenous|koreans?|corians?)\b',
+            r'\bhow\s+to\s+speak.*?\b(karina|carina|carino|indigenous|koreans?|corians?)\b',
             r'\b(open\s+duolingo|duolingo\s+mode|learn\s+with\s+orbit)\b'
         ]
         if any(re.search(pat, texto_norm_cmd) for pat in patrones_cmd_aprender):
@@ -1190,6 +1227,91 @@ class OrbitFullRobot:
                 pass
 
             self._esperar_comando_cerrar_karina(idioma=idioma)
+            return
+
+        # Caso de Comando Especial: "Vuelos" / "Aeropuerto" / "Pantalla de Vuelos"
+        patrones_cmd_vuelos = [
+            r'\b(vuelo|vuelos|aeropuerto|terminal|avion|aviones|volar)\b',
+            r'\b(pantalla\s+de\s+vuelos|itinerario|salidas|llegadas|puerta\s+de\s+embarque|informacion\s+de\s+vuelos)\b',
+            r'\b(flight|flights|airport|gate|boarding|departure|departures|arrivals)\b'
+        ]
+        if any(re.search(pat, texto_norm_cmd) for pat in patrones_cmd_vuelos):
+            print(f"\n✈️ [Orbit Sin Motor] ¡Comando detectado: '{texto_usuario}' -> Activando Pantalla de Vuelos y Aeropuerto!")
+            self.movimiento.detener()
+            self.cara.cambiar_expresion("feliz")
+            self.cara.pestaniar()
+
+            anuncio = (
+                "Welcome to the airport! Here is the real-time flight departures and terminal information board. The American Airlines flight to Miami is currently boarding at Gate B2, and the Iberia flight to Madrid departs on time at 14:30 from Gate A4. Tap any flight or ask me for terminal assistance!"
+                if (self.modo_offline or idioma == "en") else
+                "¡Bienvenido al aeropuerto! Aquí tienes la pantalla de información de vuelos y salidas en tiempo real. En este momento el vuelo de American Airlines a Miami está abordando en la puerta B2, y el vuelo de Iberia a Madrid sale a las 14:30 desde la puerta A4 a tiempo. Toca cualquier vuelo en pantalla o dime si buscas algún servicio de la terminal."
+            )
+            print(f"🤖 Orbit: \"{anuncio}\"")
+
+            print("🚀 [Orbit Sin Motor] Pre-abriendo interfaz de Vuelos en paralelo mientras habla...")
+            self._abrir_modo_vuelos(idioma=idioma)
+
+            if self.voz:
+                self.voz.hablar(anuncio, idioma=idioma)
+                self._esperar_voz()
+                time.sleep(0.3)
+
+            try:
+                historial_orbit.registrar_interaccion(
+                    pregunta=texto_usuario,
+                    respuesta=anuncio,
+                    reaccion="✈️ Abriendo Pantalla de Vuelos",
+                    latencia_ms=100,
+                    idioma=idioma,
+                    origen="voz",
+                    tipo_entrada="comando",
+                    tema="aeropuerto"
+                )
+            except Exception:
+                pass
+
+            self._esperar_comando_cerrar_vuelos(idioma=idioma)
+            return
+
+        # Caso de Consulta de Componentes / Piezas / Hardware
+        patrones_cmd_componentes = [
+            r'\b(componente|componentes|piezas|pieza|hardware|circuito|circuitos|partes|parte)\b',
+            r'\b(mostrar\s+componentes|ver\s+componentes|mostrar\s+piezas|ver\s+piezas|pantalla\s+de\s+componentes|donde\s+veo|donde\s+puedo\s+ver)\b',
+            r'\b(component|components|parts|part|show\s+parts|show\s+components|where\s+can\s+i\s+see)\b'
+        ]
+        if any(re.search(pat, texto_norm_cmd) for pat in patrones_cmd_componentes):
+            print(f"\n⚡ [Orbit Sin Motor] ¡Consulta sobre componentes detectada: '{texto_usuario}'!")
+            self.cara.cambiar_expresion("feliz")
+            self.cara.pestaniar()
+
+            anuncio = (
+                "If you want to see my components or parts, step closer to the screen at my charging station and you will be able to view all my parts."
+                if (self.modo_offline or idioma == "en") else
+                "Si quieres ver mis componentes o mis piezas, acércate a la pantalla en mi estación de carga y podrás visualizar todas mis piezas."
+            )
+            print(f"🤖 Orbit: \"{anuncio}\"")
+
+            if self.voz:
+                self.voz.hablar(anuncio, idioma=idioma)
+                self._esperar_voz()
+                time.sleep(0.2)
+
+            try:
+                historial_orbit.registrar_interaccion(
+                    pregunta=texto_usuario,
+                    respuesta=anuncio,
+                    reaccion="⚡ Indicando pantalla de estación de carga",
+                    latencia_ms=100,
+                    idioma=idioma,
+                    origen="voz",
+                    tipo_entrada="comando",
+                    tema="hardware"
+                )
+            except Exception:
+                pass
+
+            self.cara.cambiar_expresion("normal")
+            self.tiempo_ultima_interaccion = time.time()
             return
 
         # Caso de Comando Especial: "Carga" / "Base de Carga" (Giro 360° y Detección ArUco ID 0)
@@ -1416,6 +1538,349 @@ class OrbitFullRobot:
         
         self.tiempo_ultima_interaccion = time.time()
 
+    def _ejecutar_baile_aleatorio(self, proc=None, duracion: float = 28.0, tipo_baile: int = None):
+        """
+        Rutina de baile musical autónoma para Orbit (Calibrada: Mínimo 235 PWM, Máximo 255 PWM):
+        - Comienza con un calentamiento progresivo (primeros ~2.2s) donde
+          empieza a balancearse al compás de la música (rango 235 a 245 PWM).
+        - 3 estilos de baile coreografiados con desplazamiento neto = 0:
+            1. 'El Vaivén Rítmico' (Balanceo cadencioso lateral y twist, 245-255 PWM) -> Obligatorio para Kari'ña.
+            2. 'El Zapateo Cruzado' (Paso rítmico adelante-atrás con twist, 240-250 PWM, neto=0) -> Obligatorio para Tití Me Preguntó.
+            3. 'El Remate Festivo & Spin' (Groove progresivo con clímax de giros festivos, 238-255 PWM).
+        - Se sincroniza con la duración del audio y mantiene al robot en su zona.
+        - Anima la mirada, pupilas y pestañeo en sincronía con el chasis.
+        """
+        t_inicio = time.time()
+
+        def _cancion_activa():
+            if proc and proc.poll() is not None:
+                return False
+            return (time.time() - t_inicio) < duracion
+
+        if tipo_baile not in (1, 2, 3):
+            tipo_baile = random.choice([1, 2, 3])
+
+        nombres_baile = {
+            1: "El Vaivén Rítmico (Sway & Twist - 245/255 PWM)",
+            2: "El Zapateo Cruzado (Step Adelante/Atrás, Neto=0 - 240/250 PWM)",
+            3: "El Remate Festivo (Groove Progresivo & Giro Festivo - 238/255 PWM)"
+        }
+        print(f"\n🕺 [Orbit Dance Engine] ¡Música sonando! Orbit ejecuta el Baile #{tipo_baile}: '{nombres_baile[tipo_baile]}'")
+
+        try:
+            self.cara.cambiar_expresion("feliz")
+            self.cara.dilatar_pupilas(1.22)
+        except Exception:
+            pass
+
+        # ── FASE 0: CALENTAMIENTO PROGRESIVO (Primeros ~2.2s) ──
+        print("🎵 [Orbit Dance Engine] Orbit escucha la intro y empieza a moverse (rango PWM: 235 a 255)...")
+        pasos_intro = [
+            ('L', 235, 0.12, 0.35, -0.25, 0.05),
+            ('R', 235, 0.12, 0.35,  0.25, 0.05),
+            ('L', 245, 0.16, 0.30, -0.35, 0.10),
+            ('R', 245, 0.16, 0.30,  0.35, 0.10),
+        ]
+        for sentido, vel, t_mov, t_pausa, ox, oy in pasos_intro:
+            if not _cancion_activa():
+                break
+            try:
+                if hasattr(self, "movimiento") and self.movimiento:
+                    self.movimiento.mover(sentido, max(235, min(255, int(vel))))
+                self.cara.mirar_a(ox, oy)
+            except Exception:
+                pass
+            time.sleep(t_mov)
+            try:
+                if hasattr(self, "movimiento") and self.movimiento:
+                    self.movimiento.detener()
+            except Exception:
+                pass
+            time.sleep(t_pausa)
+
+        # ── FASE PRINCIPAL: RUTINAS COREOGRAFIADAS (Hasta completar duración) ──
+        ciclo = 0
+        while _cancion_activa():
+            ciclo += 1
+            tiempo_transcurrido = time.time() - t_inicio
+            tiempo_restante = duracion - tiempo_transcurrido
+
+            if tipo_baile == 1:
+                # ── BAILE 1: EL VAIVÉN RÍTMICO (Balanceo lateral y twist - 245/255 PWM) ──
+                vel_base = 245
+
+                # 1. Giro suave izquierda
+                if not _cancion_activa(): break
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.mover('L', max(235, min(255, vel_base)))
+                    self.cara.mirar_a(-0.45, 0.05)
+                except Exception: pass
+                time.sleep(min(0.35, max(0.1, tiempo_restante)))
+
+                # Pausa en centro
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.detener()
+                except Exception: pass
+                time.sleep(0.12)
+
+                # 2. Giro suave derecha
+                if not _cancion_activa(): break
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.mover('R', max(235, min(255, vel_base)))
+                    self.cara.mirar_a(0.45, 0.05)
+                except Exception: pass
+                time.sleep(min(0.35, max(0.1, duracion - (time.time() - t_inicio))))
+
+                # Pausa en centro
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.detener()
+                except Exception: pass
+                time.sleep(0.12)
+
+                # Cada 3 ciclos: Doble twist alegre con pestañeo (255 PWM)
+                if ciclo % 3 == 0 and _cancion_activa():
+                    try:
+                        self.cara.dilatar_pupilas(1.30)
+                        self.cara.pestaniar()
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.mover('L', 255)
+                            time.sleep(0.16)
+                            self.movimiento.mover('R', 255)
+                            time.sleep(0.16)
+                            self.movimiento.mover('L', 255)
+                            time.sleep(0.16)
+                            self.movimiento.mover('R', 255)
+                            time.sleep(0.16)
+                            self.movimiento.detener()
+                    except Exception: pass
+                    time.sleep(0.15)
+
+            elif tipo_baile == 2:
+                # ── BAILE 2: EL ZAPATEO CRUZADO (Adelante, Twist, Atrás, Twist - 240/250 PWM - Neto=0) ──
+                # Pasito al frente (240 PWM)
+                if not _cancion_activa(): break
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.mover('W', 240)
+                    self.cara.mirar_a(0.0, 0.35)
+                    self.cara.dilatar_pupilas(1.18)
+                except Exception: pass
+                time.sleep(0.20)
+
+                # Stop
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.detener()
+                except Exception: pass
+                time.sleep(0.10)
+
+                # Twist derecha (250 PWM)
+                if not _cancion_activa(): break
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.mover('R', 250)
+                    self.cara.mirar_a(0.40, 0.10)
+                except Exception: pass
+                time.sleep(0.24)
+
+                # Stop
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.detener()
+                except Exception: pass
+                time.sleep(0.10)
+
+                # Pasito atrás compensatorio (240 PWM - recupera posición exacta)
+                if not _cancion_activa(): break
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.mover('S', 240)
+                    self.cara.mirar_a(0.0, -0.20)
+                    self.cara.dilatar_pupilas(1.26)
+                except Exception: pass
+                time.sleep(0.20)
+
+                # Stop
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.detener()
+                except Exception: pass
+                time.sleep(0.10)
+
+                # Twist izquierda de retorno (250 PWM - recupera ángulo exacto)
+                if not _cancion_activa(): break
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.mover('L', 250)
+                    self.cara.mirar_a(-0.40, 0.10)
+                except Exception: pass
+                time.sleep(0.24)
+
+                # Stop & Pestañeo rítmico
+                try:
+                    if hasattr(self, "movimiento") and self.movimiento:
+                        self.movimiento.detener()
+                    if ciclo % 2 == 0:
+                        self.cara.pestaniar()
+                except Exception: pass
+                time.sleep(0.12)
+
+            else:
+                # ── BAILE 3: EL REMATE FESTIVO (Groove Progresivo con Giros Alegres - 238/255 PWM) ──
+                # Si estamos en los últimos 7 segundos de la pista: Clímax festivo con giros amplios (255 PWM máx)
+                if tiempo_transcurrido > 21.0:
+                    if not _cancion_activa(): break
+                    try:
+                        self.cara.dilatar_pupilas(1.35)
+                        self.cara.mirar_a(0.5, 0.0)
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.mover('R', 255)
+                    except Exception: pass
+                    time.sleep(0.50)
+
+                    try:
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.detener()
+                    except Exception: pass
+                    time.sleep(0.12)
+
+                    if not _cancion_activa(): break
+                    try:
+                        self.cara.mirar_a(-0.5, 0.0)
+                        self.cara.pestaniar()
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.mover('L', 255)
+                    except Exception: pass
+                    time.sleep(0.50)
+
+                    try:
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.detener()
+                    except Exception: pass
+                    time.sleep(0.15)
+                else:
+                    vel_spin = 238 if tiempo_transcurrido < 12.0 else 248
+                    t_spin = 0.28 if tiempo_transcurrido < 12.0 else 0.38
+
+                    # Izquierda
+                    if not _cancion_activa(): break
+                    try:
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.mover('L', vel_spin)
+                        self.cara.mirar_a(-0.4, 0.15)
+                    except Exception: pass
+                    time.sleep(t_spin)
+
+                    try:
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.detener()
+                    except Exception: pass
+                    time.sleep(0.12)
+
+                    # Derecha
+                    if not _cancion_activa(): break
+                    try:
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.mover('R', vel_spin)
+                        self.cara.mirar_a(0.4, 0.15)
+                    except Exception: pass
+                    time.sleep(t_spin)
+
+                    try:
+                        if hasattr(self, "movimiento") and self.movimiento:
+                            self.movimiento.detener()
+                    except Exception: pass
+                    time.sleep(0.12)
+
+        # Detención final garantizada
+        try:
+            if hasattr(self, "movimiento") and self.movimiento:
+                self.movimiento.detener()
+        except Exception:
+            pass
+        print("🏁 [Orbit Dance Engine] Rutina de baile completada exitosamente.")
+
+    def _reproducir_cancion_con_baile(self, ruta_audio: str, ruta_lir: str = None, duracion: int = 28, nombre: str = "Canción", estilo_baile: int = None):
+        """
+        Reproduce una pista musical y ejecuta coreografía de baile calibrada (Mínimo 235 PWM, Máximo 255 PWM):
+        - Tití Me Preguntó -> Siempre Baile 2 (El Zapateo Cruzado).
+        - Canción Kari'ña -> Siempre Baile 1 (El Vaivén Rítmico).
+        """
+        if not os.path.isfile(ruta_audio):
+            print(f"⚠️ [Orbit Full] Archivo de audio no encontrado: {ruta_audio}")
+            return
+
+        # Selección determinista según la canción solicitada
+        tipo_baile_final = estilo_baile
+        if tipo_baile_final is None:
+            audio_low = (ruta_audio or "").lower()
+            nom_low = (nombre or "").lower()
+            if "titi" in audio_low or "titi" in nom_low:
+                tipo_baile_final = 2
+            elif "karina" in audio_low or "karina" in nom_low or "kariña" in nom_low:
+                tipo_baile_final = 1
+
+        print(f"\n🎶 [Orbit Full] Reproduciendo {nombre} (clip {duracion}s) y activando baile autónomo...")
+        self.cara.cambiar_expresion("feliz")
+        self.cara.dilatar_pupilas(1.20)
+
+        cmd = ["afplay", "-t", str(duracion), ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", str(duracion), ruta_audio]
+
+        proc = None
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:
+            print(f"⚠️ Error al reproducir audio: {e}")
+
+        # Pausar ToF durante el baile para evitar que la evasión de colisiones frene el baile rítmico
+        tof_pausado = False
+        try:
+            if hasattr(self, "movimiento") and self.movimiento and getattr(self.movimiento, "conectado", False):
+                self.movimiento.desactivar_tof()
+                tof_pausado = True
+        except Exception:
+            pass
+
+        try:
+            self._ejecutar_baile_aleatorio(proc=proc, duracion=float(duracion), tipo_baile=tipo_baile_final)
+        except Exception as e:
+            print(f"⚠️ Error en ejecución de baile: {e}")
+        finally:
+            # Detener chasis y restaurar ToF
+            try:
+                if hasattr(self, "movimiento") and self.movimiento:
+                    self.movimiento.detener()
+                    if tof_pausado:
+                        self.movimiento.activar_tof()
+            except Exception:
+                pass
+
+            # Si el proceso de audio sigue vivo, asegurar cierre
+            if proc and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=1.0)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+
+            try:
+                self.cara.ocultar_imagen()
+            except Exception:
+                pass
+
+            time.sleep(0.4)
+            self.cara.cambiar_expresion("normal")
+            self.cara.dilatar_pupilas(1.0)
+            self.cara.mirar_a(0.0, 0.0)
+            self.cara.pestaniar()
+
     def _ejecutar_accion_especial(self, accion: str, idioma: str):
         """
         Ejecuta acciones multimedia interactivas (Transición cinematográfica de ojos Kari'ña, Alma Llanera, etc.).
@@ -1425,29 +1890,10 @@ class OrbitFullRobot:
 
         if accion == "mostrar_karina":
             _base = os.path.dirname(os.path.abspath(__file__))
-            ruta_img = os.path.join(_base, "media", "karina.jpg")
             ruta_audio = os.path.join(_base, "media", "karina.mp3")
 
-            print("\n👁️ [Orbit Full] Transición cinematográfica de ojos: agrandando visor multimedia...")
-            self.cara.mostrar_imagen(ruta_img)
-            time.sleep(0.4)
-
-            if os.path.isfile(ruta_audio):
-                print("🎶 [Orbit Full] Reproduciendo danza y canto sagrado Mare-Mare de los Kari'ña 🇻🇪...")
-                cmd_audio = ["afplay", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", ruta_audio]
-                try:
-                    proc_audio = subprocess.Popen(cmd_audio, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    proc_audio.wait()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            else:
-                time.sleep(10.0)
-
-            time.sleep(0.6)
-            print("👁️ [Orbit Full] Finalizando visor. Contrayendo ojos y regresando a modo mirada...")
-            self.cara.ocultar_imagen()
-            time.sleep(0.7)
-            self.cara.pestaniar()
+            print("\n👁️ [Orbit Full] Danza y canto tradicional Kari'ña activados...")
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="Danza y Canto Sagrado Mare-Mare Kari'ña 🇻🇪")
 
             # Pregunta de cierre obligatoria al terminar la música y ocultar el visor
             pregunta_cierre = (
@@ -1621,33 +2067,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_alma":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_alma = os.path.join(_base, "media", "alma.mp3")
-            ruta_lir = os.path.join(_base, "media", "almalir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de Alma Llanera (almalir.png) en el visor...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_alma):
-                print("\n🎶 [Orbit Full] Reproduciendo Alma Llanera (clip 28s) 🇻🇪...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd_alma = ["afplay", "-t", "28", ruta_alma] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_alma]
-                try:
-                    proc_alma = subprocess.Popen(cmd_alma, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc_alma.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc_alma.terminate()
-                        try:
-                            proc_alma.wait(timeout=1)
-                        except Exception:
-                            proc_alma.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_alma, duracion=28, nombre="Alma Llanera 🇻🇪")
 
             post_alma = (
                 "Long live the joropo and long live Venezuela! Did you enjoy Alma Llanera? What else would you like to explore today?"
@@ -1662,33 +2082,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_viejo_san_juan":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "en_mi_viejo_san_juan.mp3")
-            ruta_lir = os.path.join(_base, "media", "viejosanjuanlir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de En mi Viejo San Juan (viejosanjuanlir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo En mi Viejo San Juan (clip 28s) 🇵🇷...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="En mi Viejo San Juan 🇵🇷")
 
             post_sj = (
                 "What an emotional masterpiece! En mi Viejo San Juan is truly the heartfelt soul of Puerto Rico. What else would you like to explore?"
@@ -1703,33 +2097,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_caballo_viejo":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "caballo_viejo.mp3")
-            ruta_lir = os.path.join(_base, "media", "caballoviejolir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de Caballo Viejo (caballoviejolir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo Caballo Viejo de Simón Díaz (clip 28s) 🇻🇪...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="Caballo Viejo Simón Díaz 🇻🇪")
 
             post_cv = (
                 "That was Caballo Viejo by the great Simón Díaz! Did you feel the magic of the Venezuelan Llanos?"
@@ -1744,33 +2112,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_verde_luz":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "verde_luz.mp3")
-            ruta_lir = os.path.join(_base, "media", "verdeluzlir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de Verde Luz (verdeluzlir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo Verde Luz de Antonio Cabán Vale (clip 28s) 🇵🇷...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="Verde Luz 🇵🇷")
 
             post_vl = (
                 "Verde Luz touches the deepest roots of Puerto Rico! Would you like to know more about Puerto Rican culture?"
@@ -1785,33 +2127,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_venezuela":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "venezuela.mp3")
-            ruta_lir = os.path.join(_base, "media", "venezuelalir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de Venezuela (venezuelalir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo 'Venezuela' de Herrero y Armenteros (clip 28s) 🇻🇪...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="'Venezuela' Herrero y Armenteros 🇻🇪")
 
             post_vz = (
                 "What an inspiring masterpiece! 'Venezuela' is truly the heartfelt soul of the nation. What else would you like to explore?"
@@ -1826,33 +2142,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_rawayana":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "rawayana.mp3")
-            ruta_lir = os.path.join(_base, "media", "rawayanalir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de High - Rawayana (rawayanalir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo 'High' de Rawayana ft. Apache (clip 28s) 🇻🇪...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="High - Rawayana 🇻🇪")
 
             post_rw = (
                 "That was High by Rawayana featuring Apache! Pure tropical Venezuelan reggae groove. Did you like the rhythm?"
@@ -1867,33 +2157,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_pr_pop":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "pr_pop.mp3")
-            ruta_lir = os.path.join(_base, "media", "prpoplir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de Tití Me Preguntó (prpoplir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo 'Tití Me Preguntó' de Bad Bunny (clip 28s) 🇵🇷...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="Tití Me Preguntó - Bad Bunny 🇵🇷")
 
             post_pop = (
                 "That was Tití Me Preguntó by Bad Bunny, the global superstar representing Puerto Rico's modern pop culture! What else would you like to hear?"
@@ -1908,33 +2172,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_preciosa":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "preciosa.mp3")
-            ruta_lir = os.path.join(_base, "media", "preciosalir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de Preciosa (preciosalir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo 'Preciosa' de Rafael Hernández / Marc Anthony (clip 28s) 🇵🇷...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="Preciosa - Marc Anthony 🇵🇷")
 
             post_prec = (
                 "What an emotional tribute! 'Preciosa' is the deepest anthem of Puerto Rican pride and identity. What else would you like to discover?"
@@ -1949,33 +2187,7 @@ class OrbitFullRobot:
         elif accion == "reproducir_world":
             _base = os.path.dirname(os.path.abspath(__file__))
             ruta_audio = os.path.join(_base, "media", "world.mp3")
-            ruta_lir = os.path.join(_base, "media", "worldlir.png")
-            if os.path.isfile(ruta_lir):
-                print("📜 [Orbit Full] Proyectando letra de We Will Rock You (worldlir.png)...")
-                self.cara.mostrar_imagen(ruta_lir)
-            if os.path.isfile(ruta_audio):
-                print("\n🎶 [Orbit Full] Reproduciendo 'We Will Rock You' de Queen (clip 28s) 🌍...")
-                self.cara.cambiar_expresion("feliz")
-                self.cara.dilatar_pupilas(1.15)
-                cmd = ["afplay", "-t", "28", ruta_audio] if sys.platform == "darwin" else ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "-t", "28", ruta_audio]
-                try:
-                    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    try:
-                        proc.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=1)
-                        except Exception:
-                            proc.kill()
-                except Exception as e:
-                    print(f"⚠️ Error al reproducir audio: {e}")
-            if os.path.isfile(ruta_lir):
-                self.cara.ocultar_imagen()
-            time.sleep(0.4)
-            self.cara.cambiar_expresion("normal")
-            self.cara.dilatar_pupilas(1.0)
-            self.cara.pestaniar()
+            self._reproducir_cancion_con_baile(ruta_audio, duracion=28, nombre="We Will Rock You - Queen 🌍")
 
             post_wld = (
                 "That was We Will Rock You by Queen! An iconic world anthem known in every corner of the Earth. What else would you like to explore?"
@@ -1987,18 +2199,147 @@ class OrbitFullRobot:
                 self.voz.hablar(post_wld)
                 self._esperar_voz()
 
+    def _reproducir_efecto_sonido(self, ruta_audio: str):
+        """Reproduce un efecto de sonido breve de forma segura en macOS o Raspberry Pi Linux."""
+        if not ruta_audio or not os.path.isfile(ruta_audio):
+            return None
+        if sys.platform == "darwin":
+            try:
+                return subprocess.Popen(["afplay", ruta_audio], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+        else:
+            try:
+                import pygame
+                if not pygame.mixer.get_init():
+                    pygame.mixer.init()
+                s = pygame.mixer.Sound(ruta_audio)
+                s.play()
+                return s
+            except Exception:
+                try:
+                    return subprocess.Popen(["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", ruta_audio], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except Exception:
+                    try:
+                        return subprocess.Popen(["aplay", ruta_audio], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except Exception:
+                        pass
+        return None
+
+    def _reproducir_chime_modo(self):
+        """Reproduce el sonido confirmatorio de cambio de modo (igual que en modo demo)."""
+        _base = os.path.dirname(os.path.abspath(__file__))
+        ruta_chime = os.path.join(_base, "media", "modo_demo_chime.wav")
+        if not os.path.isfile(ruta_chime):
+            ruta_chime = os.path.join(_base, "media", "modo_demo_chime.mp3")
+        if os.path.isfile(ruta_chime):
+            print("🔔 [Orbit Modos] 🎵 Reproduciendo sonido confirmatorio de cambio de modo...")
+            return self._reproducir_efecto_sonido(ruta_chime)
+        return None
+
+    def cambiar_modo_conexion(self, activar_offline: bool, anunciar: bool = True, idioma: str = "es") -> bool:
+        """
+        Cambia dinámicamente entre Modo Online (Cloud AI + ElevenLabs) y Modo Offline (Kokoro TTS + RAG Local).
+        """
+        if activar_offline:
+            if self.modo_offline:
+                mensaje = "I am already operating in offline mode." if (idioma == "en") else "Ya me encuentro operando en modo offline sin conexión."
+                print(f"🤖 Orbit: \"{mensaje}\"")
+                if anunciar and self.voz:
+                    self.voz.hablar(mensaje, idioma=idioma)
+                    self._esperar_voz()
+                return True
+
+            self.modo_offline = True
+            self.forzar_offline = True
+            self._reproducir_chime_modo()
+            print("\n🌐 [Orbit] Conmutación dinámica: Pasando a MODO 100% OFFLINE...")
+            
+            # Cambiar motor de voz a Kokoro TTS local
+            try:
+                from offlinevoice import OfflineVoice
+                self.voz = OfflineVoice(lang_code='a', voice='am_echo')
+                print("🔊 [Orbit Full] Kokoro TTS (am_echo) activado localmente.")
+            except Exception as e:
+                print(f"⚠️ [Orbit Full] Fallback de voz local: {e}")
+                try:
+                    from voz_piper import VozPiper
+                    self.voz = VozPiper(forzar_local=True)
+                except Exception:
+                    pass
+
+            if self.oido:
+                self.oido.ultimo_idioma = "en"
+
+            mensaje = (
+                "Switched to offline mode. Operating locally with Kokoro synthesis and local cultural knowledge."
+                if (idioma == "en") else
+                "Modo offline activado. Ahora opero de forma 100% local sin depender de internet."
+            )
+            print(f"🤖 Orbit: \"{mensaje}\"")
+            if anunciar and self.voz:
+                self.cara.cambiar_expresion("feliz")
+                self.cara.pestaniar()
+                self.voz.hablar(mensaje, idioma=idioma)
+                self._esperar_voz()
+            return True
+
+        else:
+            # Quiere modo Online: Verificar si realmente hay conexión a Internet
+            hay_net = hay_conexion_internet()
+            if not hay_net:
+                mensaje = (
+                    "Cannot switch to online mode: No active internet connection detected. Remaining in offline mode."
+                    if (idioma == "en") else
+                    "No puedo activar el modo online porque no detecto conexión a internet activa. Permaneciendo en modo offline."
+                )
+                print(f"⚠️ [Orbit Full] Intento de pasar a online falló: Sin conexión a internet.")
+                print(f"🤖 Orbit: \"{mensaje}\"")
+                if anunciar and self.voz:
+                    self.cara.cambiar_expresion("triste")
+                    self.voz.hablar(mensaje, idioma=idioma)
+                    self._esperar_voz()
+                return False
+
+            self.modo_offline = False
+            self.forzar_offline = False
+            self._reproducir_chime_modo()
+            print("\n🌐 [Orbit] Conexión verificada: Pasando a MODO ONLINE...")
+
+            # Cambiar motor de voz a ElevenLabs / Neural Cloud
+            try:
+                from voz_elevenlabs import VozElevenLabs
+                self.voz = VozElevenLabs()
+                print("🔊 [Orbit Full] Motor de voz ElevenLabs activado.")
+            except Exception as e:
+                print(f"⚠️ [Orbit Full] Falló ElevenLabs ({e}), manteniendo voz actual.")
+
+            mensaje = (
+                "Online mode activated! Connected to cloud artificial intelligence and high-definition voice."
+                if (idioma == "en") else
+                "¡Modo online activado! Conectado a la nube y a los servicios de inteligencia artificial."
+            )
+            print(f"🤖 Orbit: \"{mensaje}\"")
+            if anunciar and self.voz:
+                self.cara.cambiar_expresion("feliz")
+                self.cara.pestaniar()
+                self.voz.hablar(mensaje, idioma=idioma)
+                self._esperar_voz()
+            return True
+
     # ── CENTRO DE COMANDO & DASHBOARD WEB LOCAL ──────────────────────────────
-    def _abrir_centro_comando(self):
-        """Abre la interfaz web local del Centro de Comando / Dashboard en Chromium."""
-        url = f"http://localhost:{self.puerto_dashboard}?t={int(time.time())}"
-        print(f"\n🚀 [Centro de Comando] Desplegando dashboard local en: {url}")
-        
-        self.movimiento.detener()
+    def _lanzar_interfaz_web(self, url, titulo="Interfaz Web"):
+        """Lanza una URL web en Chromium en pantalla completa optimizada para Raspberry Pi."""
+        self.dashboard_activo = True
+        if hasattr(self, "movimiento") and self.movimiento:
+            self.movimiento.detener()
+        print(f"\n🚀 [{titulo}] Desplegando en: {url}")
 
         # Asegurar servidor web activo en segundo plano
         try:
             import web_historial
             web_historial.iniciar_servidor_segundo_plano(puerto=self.puerto_dashboard)
+            web_historial.iniciar_modo_dashboard()
         except Exception:
             pass
 
@@ -2039,7 +2380,7 @@ class OrbitFullRobot:
                     stderr=subprocess.DEVNULL,
                     start_new_session=True
                 )
-                print(f"🖥️ [Centro de Comando] Navegador iniciado ({cmd[0]}).")
+                print(f"🖥️ [{titulo}] Navegador iniciado ({cmd[0]}).")
                 return
             except (FileNotFoundError, PermissionError):
                 continue
@@ -2049,9 +2390,14 @@ class OrbitFullRobot:
         try:
             import webbrowser
             webbrowser.open(url)
-            print(f"🖥️ [Centro de Comando] Abierto con navegador estándar del sistema.")
+            print(f"🖥️ [{titulo}] Abierto con navegador estándar del sistema.")
         except Exception as e:
-            print(f"⚠️ [Centro de Comando] Error abriendo navegador: {e}")
+            print(f"⚠️ [{titulo}] Error abriendo navegador: {e}")
+
+    def _abrir_centro_comando(self):
+        """Abre la interfaz web local del Centro de Comando / Fleet Command (con baterías y telemetría) en Chromium."""
+        url = f"http://localhost:{self.puerto_dashboard}/fleet_command.html?t={int(time.time())}"
+        self._lanzar_interfaz_web(url, "Fleet Command Center")
 
     def _esperar_comando_cerrar(self, idioma="es"):
         """
@@ -2071,6 +2417,15 @@ class OrbitFullRobot:
             if self.proceso_dashboard and self.proceso_dashboard.poll() is not None:
                 print("ℹ️ [Centro de Comando] Ventana cerrada por el usuario.")
                 break
+
+            # 1.1 Si el usuario hizo clic en Atrás en la interfaz web
+            try:
+                import web_historial
+                if web_historial.es_cierre_dashboard_solicitado():
+                    print("🎯 [Centro de Comando] Cierre solicitado desde la interfaz web (botón Atrás).")
+                    break
+            except Exception:
+                pass
 
             # 2. Escucha activa de voz con pausa corta optimizada para comando
             texto_voz = ""
@@ -2235,6 +2590,7 @@ class OrbitFullRobot:
         try:
             import web_historial
             web_historial.iniciar_servidor_segundo_plano(puerto=self.puerto_dashboard)
+            web_historial.iniciar_modo_karina()
         except Exception:
             pass
 
@@ -2249,6 +2605,7 @@ class OrbitFullRobot:
             "--kiosk",
             "--start-fullscreen",
             "--start-maximized",
+            "--force-device-scale-factor=1.25",
             "--no-first-run",
             "--no-default-browser-check",
             "--disable-infobars",
@@ -2316,12 +2673,13 @@ class OrbitFullRobot:
     def _esperar_comando_cerrar_karina(self, idioma="es"):
         """
         Mantiene en pantalla la interfaz de aprendizaje y escucha atentamente hasta
-        que el usuario pronuncie 'muchas gracias por enseñarme' o 'cerrar modo karina'.
+        que el usuario pronuncie 'muchas gracias por enseñarme' o 'cerrar modo karina',
+        o hasta que transcurran 20 segundos sin que nadie toque la pantalla.
         """
         prompt_info = (
-            "👂 Orbit is listening. Say 'thank you for teaching me' or 'close karina' to return to eyes."
+            "👂 Orbit is listening. Say 'thank you for teaching me' / 'close karina', or leave untouched for 20s to return to eyes."
             if idioma == "en" else
-            "👂 Orbit está auditivamente esperando. Di 'muchas gracias por enseñarme' o 'cerrar modo karina' para volver a los ojos."
+            "👂 Orbit está escuchando. Di 'muchas gracias por enseñarme' / 'cerrar modo karina', o deja sin tocar la pantalla por 20s para volver a los ojos."
         )
         print("=" * 68)
         print("📚 [MODO APRENDER KARI'ÑA ACTIVO]")
@@ -2330,21 +2688,44 @@ class OrbitFullRobot:
 
         self.cara.cambiar_expresion("escuchando")
         
+        try:
+            import web_historial
+            web_historial.iniciar_modo_karina()
+        except Exception:
+            web_historial = None
+
+        LIMITE_INACTIVIDAD = 20.0  # 20 segundos sin tocar la pantalla
+        cerrado_por_inactividad = False
+        
         while self.ejecutando:
             # 1. Si el usuario cerró la ventana manualmente con el mouse o atajo
             if self.proceso_aprender and self.proceso_aprender.poll() is not None:
                 print("ℹ️ [Aprende con Orbit] Ventana cerrada por el usuario.")
                 break
 
-            # 2. Escucha activa de voz con pausa corta optimizada para comando
+            # 2. Verificar si hubo solicitud de cierre o 20s de inactividad táctil
+            if web_historial:
+                if web_historial.es_cierre_karina_solicitado():
+                    print("⏱️ [Aprende con Orbit] Cierre activado: 20s sin tocar la pantalla.")
+                    cerrado_por_inactividad = True
+                    break
+
+                inactividad = web_historial.obtener_inactividad_karina()
+                if inactividad >= LIMITE_INACTIVIDAD:
+                    print(f"⏱️ [Aprende con Orbit] Inactividad táctil de {inactividad:.1f}s detectada (límite: 20s). Cerrando y retornando a los ojos...")
+                    cerrado_por_inactividad = True
+                    break
+
+            # 3. Escucha activa de voz con timeout adaptativo corto (~1.6s) para vigilar la pantalla
             texto_voz = ""
             try:
                 if self.oido and getattr(self.oido, "disponible", True):
                     if hasattr(self.oido, "escuchar_dual") and callable(self.oido.escuchar_dual):
-                        res = self.oido.escuchar_dual(timeout=4.5, pausa_silencio=0.70, forzar_offline=self.modo_offline, lang=idioma)
+                        res = self.oido.escuchar_dual(timeout=1.6, pausa_silencio=0.60, forzar_offline=self.modo_offline, lang=idioma)
                     elif hasattr(self.oido, "escuchar") and callable(self.oido.escuchar):
-                        res = self.oido.escuchar(timeout=4.5, pausa_silencio=0.70, forzar_offline=self.modo_offline, lang=idioma)
+                        res = self.oido.escuchar(timeout=1.6, pausa_silencio=0.60, forzar_offline=self.modo_offline, lang=idioma)
                     else:
+                        time.sleep(0.4)
                         res = ("", idioma)
 
                     if isinstance(res, (tuple, list)):
@@ -2376,6 +2757,19 @@ class OrbitFullRobot:
                 time.sleep(0.3)
                 continue
 
+            # Revisar nuevamente tras el ciclo de escucha
+            if web_historial:
+                if web_historial.es_cierre_karina_solicitado():
+                    print("⏱️ [Aprende con Orbit] Cierre activado por inactividad táctil.")
+                    cerrado_por_inactividad = True
+                    break
+
+                inactividad = web_historial.obtener_inactividad_karina()
+                if inactividad >= LIMITE_INACTIVIDAD:
+                    print(f"⏱️ [Aprende con Orbit] Inactividad táctil de {inactividad:.1f}s detectada. Cerrando...")
+                    cerrado_por_inactividad = True
+                    break
+
             texto_voz = (texto_voz or "").lower().strip()
             if not texto_voz or texto_voz == "__TIMEOUT__":
                 continue
@@ -2384,13 +2778,15 @@ class OrbitFullRobot:
             texto_norm = "".join(c for c in unicodedata.normalize("NFD", texto_voz) if unicodedata.category(c) != "Mn")
 
             patrones_cierre_karina = [
-                r'\b(muchas\s+)?gracias\s+(por\s+)?(ensenarme|la\s+clase|las\s+clases|la\s+leccion)\b',
-                r'\b(cerrar|cierra|cierral[oa]|terminar|finalizar|salir)\s*(el\s+)?(modo\s+)?(karina|carina|carino|duolingo|duolingorbit|aprender|aprendizaje|leccion)?\b',
-                r'\b(cerrar|cierra|cierral[oa]|cerrando|cerrado)\b',
-                r'\b(volver|regresar)\s*(a\s+los\s+ojos|a\s+la\s+cara|a\s+la\s+pantalla)?\b',
-                r'\b(ya\s+)?(termine|listo|ok\s+listo)\b',
-                r'\b(thank\s+you|thanks)\s+(for\s+teaching(\s+me)?|for\s+the\s+lesson)\b',
-                r'\b(close|exit|quit)\s*(the\s+)?(karina|learning|duolingo)?\b'
+                r'^\s*(cerrar|cierra|cierral[oa]|terminar|finalizar|salir)\s*$',
+                r'\b(cerrar|cierra|cierral[oa]|terminar|finalizar|salir)\s+(el\s+)?(modo\s+)?(karina|carina|carino|duolingo|duolingorbit|aprender|aprendizaje|leccion)\b',
+                r'\b(cerrar|cierra|cierral[oa])\s+(la\s+)?(pantalla|ventana|app|aplicacion)\b',
+                r'\b(volver|regresar)\s+a\s+(los\s+ojos|la\s+cara|la\s+pantalla|la\s+mirada)\b',
+                r'^\s*(ya\s+termine|termine|listo\s+termine|ya\s+esta\s+listo\s+cerremos)\s*$',
+                r'\b(muchas\s+)?gracias\s+por\s+(ensenarme|la\s+clase|las\s+clases|la\s+leccion)\b',
+                r'^\s*(close|exit|quit)\s*$',
+                r'\b(close|exit|quit)\s+(the\s+)?(karina|learning|duolingo|screen|app|lesson)\b',
+                r'\b(back\s+to\s+(the\s+)?(eyes|face))\b'
             ]
 
             comando_confirmado = any(re.search(pat, texto_norm) for pat in patrones_cierre_karina)
@@ -2399,14 +2795,17 @@ class OrbitFullRobot:
                 print("🎯 [Aprende con Orbit] ¡Comando de cierre confirmado!")
                 break
 
+        if web_historial:
+            web_historial.detener_modo_karina()
+
         if not self.ejecutando:
             self._cerrar_modo_aprender_karina(idioma=idioma, decir_despedida=False)
             return
 
         # Cerrar el navegador y regresar a los ojos
-        self._cerrar_modo_aprender_karina(idioma=idioma, decir_despedida=True)
+        self._cerrar_modo_aprender_karina(idioma=idioma, decir_despedida=True, motivo_inactividad=cerrado_por_inactividad)
 
-    def _cerrar_modo_aprender_karina(self, idioma="es", decir_despedida=True):
+    def _cerrar_modo_aprender_karina(self, idioma="es", decir_despedida=True, motivo_inactividad=False):
         """Cierra el proceso del navegador y devuelve el foco a los ojos de Orbit."""
         print("🔒 [Aprende con Orbit] Cerrando aplicación de aprendizaje y retornando a la cara de Orbit...")
         if self.proceso_aprender:
@@ -2445,8 +2844,8 @@ class OrbitFullRobot:
             except Exception:
                 pass
 
-        # Respuesta amable solo si NO es un apagado forzado por Ctrl+C
-        if decir_despedida and self.ejecutando:
+        # Respuesta amable por voz SOLO si el usuario pidió cerrar explícitamente (NO por inactividad)
+        if decir_despedida and self.ejecutando and not motivo_inactividad:
             mensaje_cierre = (
                 "It was an absolute pleasure teaching you the Kari'ña language! You did a fantastic job. What else would you like to explore?"
                 if (self.modo_offline or idioma == "en") else
@@ -2459,11 +2858,277 @@ class OrbitFullRobot:
                 self.voz.hablar(mensaje_cierre, idioma=idioma)
                 self._esperar_voz()
                 time.sleep(0.3)
+        elif motivo_inactividad:
+            print("⏱️ [Aprende con Orbit] Retornando a los ojos en silencio tras 20s de inactividad táctil (sin anuncio).")
 
-            self.cara.cambiar_expresion("normal")
-            self.cara.mirar_a(0.0, 0.0)
-            self.seguir_ojos_activo = True
-            self.tiempo_ultima_interaccion = time.time()
+        self.cara.cambiar_expresion("normal")
+        self.cara.mirar_a(0.0, 0.0)
+        self.seguir_ojos_activo = True
+        self.tiempo_ultima_interaccion = time.time()
+
+    # ── MODO AEROPUERTO & INFORMACIÓN DE VUELOS ──────────────────────────────
+    def _abrir_modo_vuelos(self, idioma="es"):
+        """Abre la pantalla de información de vuelos y salidas del aeropuerto en Chromium."""
+        if getattr(self, "proceso_aprender", None) and self.proceso_aprender.poll() is None:
+            print("🖥️ [Modo Vuelos] El navegador ya está en ejecución en pantalla.")
+            return
+
+        try:
+            import web_historial
+            web_historial.iniciar_servidor_segundo_plano(puerto=self.puerto_dashboard)
+            web_historial.iniciar_modo_vuelos()
+        except Exception:
+            pass
+
+        url = f"http://localhost:{self.puerto_dashboard}/aeropuerto.html?t={int(time.time())}"
+        print(f"\n✈️ [Modo Vuelos] Desplegando pantalla de vuelos en: {url}")
+        self.movimiento.detener()
+
+        flags = [
+            "--kiosk",
+            "--start-fullscreen",
+            "--start-maximized",
+            "--force-device-scale-factor=1.25",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-infobars",
+            "--disable-session-crashed-bubble",
+            "--disable-features=Translate",
+            "--password-store=basic",
+            "--use-mock-keychain",
+            "--disable-save-password-bubble",
+            "--autoplay-policy=no-user-gesture-required",
+            "--allow-file-access-from-files",
+            "--noerrdialogs",
+            "--disable-pinch",
+            "--overscroll-history-navigation=0",
+            "--window-position=0,0",
+            "--window-size=1024,600",
+            "--user-data-dir=/tmp/orbit_chromium_kiosk",
+            "--check-for-update-interval=31536000",
+            "--hide-scrollbars"
+        ]
+
+        env = os.environ.copy()
+        if "DISPLAY" not in env:
+            env["DISPLAY"] = ":0"
+
+        comandos = [
+            ["chromium-browser"] + flags + ["--app=" + url],
+            ["chromium"] + flags + ["--app=" + url],
+            ["chromium-browser"] + flags + [url],
+            ["chromium"] + flags + [url],
+            ["google-chrome"] + flags + ["--app=" + url],
+            ["chromium-browser", "--kiosk", "--window-size=1024,600", "--window-position=0,0", "--user-data-dir=/tmp/orbit_chromium_kiosk", url],
+            ["chromium", "--kiosk", "--window-size=1024,600", "--window-position=0,0", "--user-data-dir=/tmp/orbit_chromium_kiosk", url],
+            ["xdg-open", url]
+        ]
+
+        if sys.platform == "darwin":
+            comandos.insert(0, ["open", "-a", "Google Chrome", "--args", "--kiosk", url])
+            comandos.insert(1, ["open", url])
+
+        for cmd in comandos:
+            try:
+                self.proceso_aprender = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    env=env,
+                    start_new_session=True
+                )
+                print(f"🖥️ [Modo Vuelos] Navegador iniciado ({cmd[0]}).")
+                return
+            except (FileNotFoundError, PermissionError):
+                continue
+            except Exception:
+                pass
+
+        try:
+            import webbrowser
+            webbrowser.open(url)
+            print(f"🖥️ [Modo Vuelos] Abierto con navegador estándar del sistema.")
+        except Exception as e:
+            print(f"⚠️ [Modo Vuelos] Error abriendo navegador: {e}")
+
+    def _esperar_comando_cerrar_vuelos(self, idioma="es"):
+        """
+        Mantiene en pantalla la información del aeropuerto hasta que el usuario
+        pida cerrar o transcurran 20 segundos sin interacción táctil.
+        """
+        prompt_info = (
+            "👂 Orbit is listening. Say 'close' / 'thank you', or leave untouched for 20s to return to eyes."
+            if idioma == "en" else
+            "👂 Orbit está escuchando. Di 'cerrar' / 'volver a los ojos' o deja sin tocar la pantalla por 20s."
+        )
+        print("=" * 68)
+        print("✈️ [MODO AEROPUERTO & VUELOS ACTIVO]")
+        print(prompt_info)
+        print("=" * 68)
+
+        self.cara.cambiar_expresion("escuchando")
+        
+        try:
+            import web_historial
+            web_historial.iniciar_modo_vuelos()
+        except Exception:
+            web_historial = None
+
+        LIMITE_INACTIVIDAD = 20.0
+        cerrado_por_inactividad = False
+        
+        while self.ejecutando:
+            if not self.ejecutando:
+                break
+
+            if getattr(self, "proceso_aprender", None):
+                if self.proceso_aprender.poll() is not None:
+                    print("🔒 [Modo Vuelos] Ventana del navegador cerrada externamente.")
+                    break
+
+            if web_historial:
+                if web_historial.es_cierre_vuelos_solicitado():
+                    print("⏱️ [Modo Vuelos] Cierre activado por botón o inactividad táctil.")
+                    cerrado_por_inactividad = True
+                    break
+
+                inactividad = web_historial.obtener_inactividad_vuelos()
+                if inactividad >= LIMITE_INACTIVIDAD:
+                    print(f"⏱️ [Modo Vuelos] Inactividad táctil de {inactividad:.1f}s detectada. Cerrando silenciosamente...")
+                    cerrado_por_inactividad = True
+                    break
+
+            texto_voz = ""
+            try:
+                if self.oido and getattr(self.oido, "disponible", True):
+                    if hasattr(self.oido, "escuchar_dual") and callable(self.oido.escuchar_dual):
+                        res = self.oido.escuchar_dual(timeout=1.6, pausa_silencio=0.60, forzar_offline=self.modo_offline, lang=idioma)
+                    elif hasattr(self.oido, "escuchar") and callable(self.oido.escuchar):
+                        res = self.oido.escuchar(timeout=1.6, pausa_silencio=0.60, forzar_offline=self.modo_offline, lang=idioma)
+                    else:
+                        time.sleep(0.4)
+                        res = ("", idioma)
+
+                    if isinstance(res, (tuple, list)):
+                        texto_voz = (res[0] or "").strip()
+                    elif isinstance(res, str):
+                        texto_voz = (res or "").strip()
+                else:
+                    try:
+                        prompt_cerrar = (
+                            "⌨️ Say 'close' or 'back' (or type in console): "
+                            if idioma == "en" else
+                            "⌨️ Di 'cerrar' o 'volver a los ojos' (o escribe en consola): "
+                        )
+                        print(prompt_cerrar)
+                        texto_voz = input("👤 Tú: ").strip()
+                    except EOFError:
+                        texto_voz = "close" if idioma == "en" else "cerrar"
+                    except KeyboardInterrupt:
+                        print("\n🛑 [Modo Vuelos] Ctrl+C recibido. Apagando silenciosamente...")
+                        self.ejecutando = False
+                        self._cerrar_modo_vuelos(idioma=idioma, decir_despedida=False)
+                        return
+            except (KeyboardInterrupt, SystemExit):
+                print("\n🛑 [Modo Vuelos] Ctrl+C recibido. Apagando silenciosamente...")
+                self.ejecutando = False
+                self._cerrar_modo_vuelos(idioma=idioma, decir_despedida=False)
+                return
+            except Exception:
+                time.sleep(0.3)
+                continue
+
+            if web_historial:
+                if web_historial.es_cierre_vuelos_solicitado():
+                    print("⏱️ [Modo Vuelos] Cierre activado.")
+                    cerrado_por_inactividad = True
+                    break
+
+                inactividad = web_historial.obtener_inactividad_vuelos()
+                if inactividad >= LIMITE_INACTIVIDAD:
+                    print(f"⏱️ [Modo Vuelos] Inactividad táctil detectada ({inactividad:.1f}s).")
+                    cerrado_por_inactividad = True
+                    break
+
+            texto_voz = (texto_voz or "").lower().strip()
+            if not texto_voz or texto_voz == "__TIMEOUT__":
+                continue
+
+            print(f"🗣️ [Orbit escuchó]: \"{texto_voz}\"")
+            texto_norm = "".join(c for c in unicodedata.normalize("NFD", texto_voz) if unicodedata.category(c) != "Mn")
+
+            patrones_cierre_vuelos = [
+                r'^\s*(cerrar|cierra|cierral[oa]|terminar|finalizar|salir)\s*$',
+                r'\b(cerrar|cierra|cierral[oa]|terminar|finalizar|salir)\s+(la\s+)?(pantalla|ventana|vuelos|aeropuerto|app)\b',
+                r'\b(volver|regresar)\s+a\s+(los\s+ojos|la\s+cara|la\s+mirada)\b',
+                r'^\s*(muchas\s+)?gracias\s*$',
+                r'^\s*(listo|ya\s+vi|todo\s+claro|perfecto)\s*$',
+                r'^\s*(close|exit|quit|back)\s*$'
+            ]
+
+            if any(re.search(pat, texto_norm) for pat in patrones_cierre_vuelos):
+                print("🎯 [Modo Vuelos] ¡Comando de cierre confirmado!")
+                break
+
+        if web_historial:
+            web_historial.detener_modo_vuelos()
+
+        if not self.ejecutando:
+            self._cerrar_modo_vuelos(idioma=idioma, decir_despedida=False)
+            return
+
+        self._cerrar_modo_vuelos(idioma=idioma, decir_despedida=True, motivo_inactividad=cerrado_por_inactividad)
+
+    def _cerrar_modo_vuelos(self, idioma="es", decir_despedida=True, motivo_inactividad=False):
+        """Cierra el navegador de vuelos y retorna a los ojos de Orbit."""
+        print("🔒 [Modo Vuelos] Cerrando pantalla de vuelos y retornando a la cara de Orbit...")
+        if getattr(self, "proceso_aprender", None):
+            try:
+                self.proceso_aprender.terminate()
+                self.proceso_aprender.wait(timeout=1.2)
+            except Exception:
+                try:
+                    self.proceso_aprender.kill()
+                except Exception:
+                    pass
+            self.proceso_aprender = None
+
+        if sys.platform.startswith("linux"):
+            try:
+                subprocess.run(["pkill", "-f", "chromium.*aeropuerto"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+            try:
+                subprocess.run(["wmctrl", "-a", "Orbit Face"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+        elif sys.platform == "darwin":
+            try:
+                script = 'tell application "Google Chrome" to close (every window whose title contains "Aeropuerto" or title contains "aeropuerto")'
+                subprocess.run(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+
+        if decir_despedida and self.ejecutando and not motivo_inactividad:
+            mensaje_despedida = (
+                "Have a safe flight and a pleasant journey through our airport!"
+                if (self.modo_offline or idioma == "en") else
+                "¡Que tengas un excelente viaje y un vuelo muy seguro! Aquí estaré en la terminal por si necesitas algo más."
+            )
+            print(f"🤖 Orbit: \"{mensaje_despedida}\"")
+            self.cara.cambiar_expresion("feliz")
+            self.cara.pestaniar()
+            if self.voz:
+                self.voz.hablar(mensaje_despedida, idioma=idioma)
+                self._esperar_voz()
+                time.sleep(0.3)
+        elif motivo_inactividad:
+            print("⏱️ [Modo Vuelos] Retornando a los ojos en silencio tras 20s de inactividad táctil.")
+
+        self.cara.cambiar_expresion("normal")
+        self.cara.mirar_a(0.0, 0.0)
+        self.seguir_ojos_activo = True
+        self.tiempo_ultima_interaccion = time.time()
 
     # ── BASE DE CARGA & DETECCIÓN ESTÁTICA (MODO SIN MOTORES) ────────────────
     def _ejecutar_busqueda_base_carga(self, idioma="es"):

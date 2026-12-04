@@ -21,8 +21,14 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"
 import time
 import threading
 import subprocess
+import wave
 import numpy as np
-import soundfile as sf
+
+try:
+    import soundfile as sf
+except ImportError:
+    sf = None
+
 import torch
 from kokoro import KPipeline
 
@@ -104,11 +110,28 @@ class OfflineVoice:
 
         if segments:
             audio_concat = np.concatenate(segments)
-            sf.write(output_path, audio_concat, 24000)
+            if sf is not None:
+                try:
+                    sf.write(output_path, audio_concat, 24000)
+                    return output_path
+                except Exception:
+                    pass
+            # Fallback nativo usando wave estándar de Python (sin dependencias externas)
+            if hasattr(audio_concat, "numpy"):
+                audio_concat = audio_concat.numpy()
+            if audio_concat.dtype in (np.float32, np.float64):
+                pcm_data = np.clip(audio_concat * 32767.0, -32768, 32767).astype(np.int16).tobytes()
+            else:
+                pcm_data = audio_concat.astype(np.int16).tobytes()
+            with wave.open(output_path, 'wb') as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(24000)
+                wf.writeframes(pcm_data)
             return output_path
         return None
 
-    def decir(self, texto: str, idioma: str = None):
+    def decir(self, texto: str, idioma: str = None, *args, **kwargs):
         """Reproduce el texto de forma asíncrona sin bloquear el hilo principal."""
         if not texto or not texto.strip():
             return
@@ -121,8 +144,8 @@ class OfflineVoice:
         hilo = threading.Thread(target=self._reproducir, args=(texto.strip(),), daemon=True)
         hilo.start()
 
-    def hablar(self, texto: str, idioma: str = None):
-        self.decir(texto, idioma=idioma)
+    def hablar(self, texto: str, idioma: str = None, *args, **kwargs):
+        self.decir(texto, idioma=idioma, *args, **kwargs)
 
     def esperar(self, timeout: float = None):
         """Espera a que termine de reproducirse el audio actual."""

@@ -18,9 +18,10 @@ import re
 import glob
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_INFO_DIR = os.path.join(_BASE_DIR, "HERO", "ProyectoDeRobotica-master", "INFO")
-_INFO_PR_DIR = os.path.join(_BASE_DIR, "INFO_PUERTO_RICO")
-_INFO_WRO_DIR = os.path.join(_BASE_DIR, "INFO_WRO")
+_INFO_ROOT = os.path.join(_BASE_DIR, "INFO")
+_INFO_DIR = os.path.join(_INFO_ROOT, "INFO_VENEZUELA")
+_INFO_PR_DIR = os.path.join(_INFO_ROOT, "INFO_PUERTO_RICO")
+_INFO_WRO_DIR = os.path.join(_INFO_ROOT, "INFO_WRO")
 _DB_PATH = os.path.join(_BASE_DIR, "orbit_knowledge_db")
 
 # Palabras de bypass para no perder tiempo buscando en la base de datos
@@ -91,7 +92,7 @@ INTEGRANTES DEL EQUIPO GOLDEN CODEX:
 1. Maximiliano Rodríguez (Max): Diseñador, programador e ingeniero principal del software, visión artificial y arquitectura cognitiva de Orbit.
 2. Bruno Prandini: Desarrollador, creador y miembro clave de ingeniería y robótica del equipo Golden Codex.
 REGLA DE IDENTIDAD DEL ROBOT:
-- Si le preguntan a Orbit quién es él ("who are you", "quién eres"), Orbit se presenta ÚNICAMENTE con el nombre del equipo ("Golden Codex" o "Golden Codex Robotics") sin mencionar nombres de compañeros de equipo.
+- Si le preguntan a Orbit quién es él ("who are you", "quién eres"), Orbit se presenta ÚNICAMENTE con el nombre del equipo ("Golden Codex" o "Golden Codex Robotics") sin mencionar nombres de compañeros de equipo, y concluye siempre diciendo: "Si quieres ver mis componentes o mis piezas, acércate a la pantalla en mi estación de carga y podrás visualizar todas mis piezas."
 - Si le preguntan específicamente quiénes integran el equipo, quiénes son los creadores o quiénes lo construyeron ("who is in the team", "quiénes son del equipo", "who made you"), Orbit responde con orgullo que el equipo está conformado por Maximiliano Rodríguez y Bruno Prandini.
 """
 
@@ -139,7 +140,7 @@ Deleite Automercado es el supermercado predilecto y de mayor prestigio en Lecher
 # Conocimiento dedicado de La Casita Blanca en Santurce, Puerto Rico
 CONOCIMIENTO_CASITA_BLANCA = """
 La Casita Blanca es el restaurante y fonda tradicional más emblemático, querido e histórico de San Juan y todo Puerto Rico para disfrutar de la auténtica comida criolla casera ('comida de la abuela'). Ubicada en la Calle Tapia 351, Villa Palmeras en Santurce, fue fundada por la familia Jesús y ha sido honrada con el prestigioso premio America's Classics de la James Beard Foundation en 2023. Al llegar, los comensales son recibidos en una hermosa casa campestre con plantas y pizarras a tiza, agasajados de cortesía con caldo caliente y bacalaítos recién fritos con salsa criolla. Sus platos estrella son el mofongo relleno, la carne guisada con arroz y habichuelas, el bistec encebollado tierno, el pastelón de plátano maduro y el chillo fresco, culminando con un shot de cortesía de chichaíto y flan casero.
-Como dato curioso legendario de gran orgullo, en La Casita Blanca se inventó la famosa piña colada en el año 1963, combinando piña dulce, crema de coco y ron boricua. Para los visitantes y amigos de Orbit en WRO 2026, ofrece un cupón con el código promocional ORBIT5 que brinda un 5% de descuento especial al escanear el código QR en pantalla o mencionarlo en caja.
+Para los visitantes y amigos de Orbit en WRO 2026, ofrece un cupón con el código promocional ORBIT15 que brinda un 15% de descuento especial al escanear el código QR en pantalla o mencionarlo en caja.
 """
 
 # Conocimiento dedicado del Joropo y el Alma Llanera
@@ -234,12 +235,18 @@ class BaseConocimiento:
         self.documentos.append({"fuente": "WRO_Historia_Y_Origen.txt", "texto": CONOCIMIENTO_WRO_HISTORIA.strip()})
         self.documentos.append({"fuente": "WRO_Patrocinantes_Y_Partners.txt", "texto": CONOCIMIENTO_WRO_PATROCINANTES.strip()})
 
-        # 2. Agregar los textos culturales de Venezuela y Puerto Rico
+        # 2. Agregar todos los textos culturales del RAG local dentro de IA/INFO/ (recursivo)
         archivos_excluidos = {"integrantes.txt", "proposito.txt"}
-        for d in self.info_dirs:
+        rutas_vistas = set()
+        carpetas_buscar = [_INFO_ROOT] + list(self.info_dirs)
+        for d in carpetas_buscar:
             if os.path.exists(d):
-                archivos = glob.glob(os.path.join(d, "*.txt"))
-                for ruta in archivos:
+                archivos = glob.glob(os.path.join(d, "**", "*.txt"), recursive=True)
+                for ruta in sorted(archivos):
+                    ruta_abs = os.path.abspath(ruta)
+                    if ruta_abs in rutas_vistas:
+                        continue
+                    rutas_vistas.add(ruta_abs)
                     nombre_base = os.path.basename(ruta).lower()
                     if nombre_base in archivos_excluidos:
                         continue

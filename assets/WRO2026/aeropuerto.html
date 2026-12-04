@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aeropuerto Internacional • Vuelos ORBIT</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --card-bg: #0f172a;
+      --card-hover: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #38bdf8;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --accent: #2563eb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* HEADER */
+    header {
+      background: #0b1329;
+      border-bottom: 2px solid var(--border);
+      padding: 1rem 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.6rem;
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4);
+    }
+
+    .brand-info h1 {
+      font-size: 1.35rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+
+    .brand-info p {
+      font-size: 0.85rem;
+      color: var(--primary);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .header-center {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      background: #060b16;
+      padding: 0.5rem 1.25rem;
+      border-radius: 1rem;
+      border: 1px solid var(--border);
+    }
+
+    .clock-box {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', monospace;
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: #38bdf8;
+    }
+
+    .weather-box {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #cbd5e1;
+    }
+
+    .btn-close {
+      background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+      color: #ffffff;
+      border: 2px solid #b91c1c;
+      border-bottom-width: 5px;
+      border-radius: 1rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      transition: transform 0.1s ease, filter 0.1s ease;
+      box-shadow: 0 4px 12px rgba(220, 38, 38, 0.35);
+    }
+
+    .btn-close:active {
+      transform: translateY(3px);
+      border-bottom-width: 2px;
+      filter: brightness(0.95);
+    }
+
+    /* TOP TABS */
+    .tabs-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 1rem 1.75rem 0.5rem;
+      background: var(--bg);
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: #0f172a;
+      border: 2px solid var(--border);
+      border-bottom: 4px solid #1e293b;
+      color: var(--text-muted);
+      border-radius: 1rem;
+      padding: 0.75rem 1.5rem;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #38bdf8;
+      border-bottom: 4px solid #0369a1;
+      box-shadow: 0 4px 15px rgba(2, 132, 199, 0.4);
+    }
+
+    .tab-btn:active {
+      transform: translateY(2px);
+    }
+
+    /* MAIN CONTAINER */
+    main {
+      flex: 1;
+      padding: 1rem 1.75rem 2rem;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    /* SUMMARY BANNER */
+    .summary-banner {
+      background: linear-gradient(90deg, #0b1836 0%, #0d214a 100%);
+      border: 2px solid #1d4ed8;
+      border-radius: 1.25rem;
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      box-shadow: 0 4px 18px rgba(29, 78, 216, 0.2);
+    }
+
+    .summary-item {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #e2e8f0;
+    }
+
+    .pulse-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 1.8s infinite;
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      50% { transform: scale(1.25); opacity: 1; }
+      100% { transform: scale(0.95); opacity: 0.8; }
+    }
+
+    /* FLIGHTS TABLE */
+    .board-card {
+      background: var(--card-bg);
+      border: 2px solid var(--border);
+      border-radius: 1.5rem;
+      overflow: hidden;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .table-header {
+      display: grid;
+      grid-template-columns: 100px 140px 1.5fr 1.6fr 110px 160px;
+      padding: 1rem 1.5rem;
+      background: #0b1329;
+      border-bottom: 2px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 900;
+      color: #7dd3fc;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .flight-row {
+      display: grid;
+      grid-template-columns: 100px 140px 1.5fr 1.6fr 110px 160px;
+      align-items: center;
+      padding: 1.1rem 1.5rem;
+      border-bottom: 1px solid #1e293b;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .flight-row:hover {
+      background: var(--card-hover);
+    }
+
+    .flight-row:active {
+      background: #233454;
+      transform: scale(0.995);
+    }
+
+    .flight-time {
+      font-family: ui-monospace, monospace;
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+
+    .flight-code {
+      font-family: ui-monospace, monospace;
+      font-size: 1.25rem;
+      font-weight: 900;
+      color: #38bdf8;
+      letter-spacing: 0.05em;
+    }
+
+    .airline-box {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .airline-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      font-weight: 900;
+      background: #1e293b;
+      border: 1px solid #475569;
+    }
+
+    .destination-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .destination-city {
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .destination-code {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .gate-box {
+      font-family: ui-monospace, monospace;
+      font-size: 1.3rem;
+      font-weight: 900;
+      color: #fbbf24;
+      text-align: center;
+      background: #172554;
+      padding: 0.35rem 0.6rem;
+      border-radius: 0.75rem;
+      border: 1.5px solid #1e40af;
+      width: fit-content;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.5rem 0.9rem;
+      border-radius: 0.75rem;
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      width: fit-content;
+    }
+
+    .status-boarding {
+      background: rgba(16, 185, 129, 0.2);
+      color: #34d399;
+      border: 1.5px solid #059669;
+      animation: pulse 1.5s infinite;
+    }
+
+    .status-ontime {
+      background: rgba(2, 132, 199, 0.2);
+      color: #38bdf8;
+      border: 1.5px solid #0284c7;
+    }
+
+    .status-delayed {
+      background: rgba(244, 63, 94, 0.2);
+      color: #fb7185;
+      border: 1.5px solid #e11d48;
+    }
+
+    .status-closed {
+      background: rgba(100, 116, 139, 0.2);
+      color: #cbd5e1;
+      border: 1.5px solid #475569;
+    }
+
+    /* DETAIL MODAL */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      background: #0f172a;
+      border: 3px solid #0284c7;
+      border-radius: 2rem;
+      max-width: 620px;
+      width: 100%;
+      padding: 2rem;
+      box-shadow: 0 20px 60px rgba(2, 132, 199, 0.35);
+      position: relative;
+      transform: translateY(20px);
+      transition: transform 0.2s ease;
+    }
+
+    .modal-overlay.active .modal-card {
+      transform: translateY(0);
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 1rem;
+    }
+
+    .modal-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .modal-field {
+      background: #1e293b;
+      padding: 1rem 1.25rem;
+      border-radius: 1rem;
+      border: 1px solid var(--border);
+    }
+
+    .modal-label {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.3rem;
+    }
+
+    .modal-value {
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .modal-close-btn {
+      width: 100%;
+      background: #0284c7;
+      border: 2px solid #38bdf8;
+      border-bottom: 5px solid #0369a1;
+      border-radius: 1.25rem;
+      padding: 1rem;
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    .modal-close-btn:active {
+      transform: translateY(2px);
+      border-bottom-width: 3px;
+    }
+
+    /* SERVICES VIEW */
+    .services-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1.25rem;
+    }
+
+    .service-card {
+      background: var(--card-bg);
+      border: 2px solid var(--border);
+      border-radius: 1.5rem;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .service-card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .service-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #1e293b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.4rem;
+      border: 1px solid #475569;
+    }
+
+    .service-card h3 {
+      font-size: 1.2rem;
+      font-weight: 900;
+      color: #ffffff;
+    }
+
+    .service-card p {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .service-card .badge {
+      display: inline-block;
+      margin-top: 0.25rem;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--primary);
+      background: #0c4a6e;
+      padding: 0.35rem 0.75rem;
+      border-radius: 0.5rem;
+      width: fit-content;
+    }
+
+    /* INACTIVITY BAR */
+    .inactivity-status {
+      position: fixed;
+      bottom: 0.75rem;
+      right: 1rem;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+      padding: 0.4rem 0.85rem;
+      border-radius: 0.75rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #94a3b8;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      z-index: 40;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">✈️</div>
+      <div class="brand-info">
+        <h1>ORBIT AIRPORT HUB</h1>
+        <p>Terminal 1 • Información de Vuelos</p>
+      </div>
+    </div>
+
+    <div class="header-center">
+      <div class="clock-box">
+        <span>🕒</span>
+        <span id="live-clock">14:25:00</span>
+      </div>
+      <div class="weather-box">
+        ☀️ 28°C • Despejado
+      </div>
+    </div>
+
+    <button class="btn-close" onclick="cerrarPantallaVuelos()" title="Regresar a la cara de Orbit">
+      <span>✕</span>
+      <span>VOLVER A LOS OJOS</span>
+    </button>
+  </header>
+
+  <!-- TABS -->
+  <div class="tabs-bar">
+    <button class="tab-btn active" id="tab-salidas" onclick="cambiarTab('salidas')">
+      <span>🛫</span>
+      <span>SALIDAS / DEPARTURES</span>
+    </button>
+    <button class="tab-btn" id="tab-llegadas" onclick="cambiarTab('llegadas')">
+      <span>🛬</span>
+      <span>LLEGADAS / ARRIVALS</span>
+    </button>
+    <button class="tab-btn" id="tab-servicios" onclick="cambiarTab('servicios')">
+      <span>ℹ️</span>
+      <span>GUÍA DE TERMINAL & SERVICIOS</span>
+    </button>
+  </div>
+
+  <!-- MAIN -->
+  <main>
+    
+    <!-- SUMMARY STATUS -->
+    <div class="summary-banner">
+      <div class="summary-item">
+        <span class="pulse-dot"></span>
+        <span>Operaciones de Terminal: <strong>NORMALES</strong></span>
+      </div>
+      <div class="summary-item">
+        <span>🛂 Control de Seguridad: <strong>Espera ~5 min</strong></span>
+      </div>
+      <div class="summary-item">
+        <span>📶 WiFi Libre: <strong>ORBIT_AIRPORT_FREE</strong></span>
+      </div>
+    </div>
+
+    <!-- VIEW: SALIDAS / LLEGADAS TABLE -->
+    <div id="view-vuelos" class="board-card">
+      <div class="table-header">
+        <div>Hora</div>
+        <div>Vuelo</div>
+        <div id="col-aerolinea">Aerolínea</div>
+        <div id="col-destino">Destino</div>
+        <div>Puerta</div>
+        <div>Estado</div>
+      </div>
+      <div id="flights-container"></div>
+    </div>
+
+    <!-- VIEW: SERVICIOS Y TERMINAL -->
+    <div id="view-servicios" class="services-grid" style="display: none;">
+      
+      <div class="service-card">
+        <div class="service-card-header">
+          <div class="service-icon">🛂</div>
+          <div>
+            <h3>Filtros de Seguridad</h3>
+            <span class="badge">Nivel 2 • Puertas A y B</span>
+          </div>
+        </div>
+        <p>Tiempo de espera promedio: <strong>5 minutos</strong>. Ten listo tu pase de abordar y documento de identidad.</p>
+      </div>
+
+      <div class="service-card">
+        <div class="service-card-header">
+          <div class="service-icon">🧳</div>
+          <div>
+            <h3>Reclamo de Equipaje</h3>
+            <span class="badge">Planta Baja • Llegadas</span>
+          </div>
+        </div>
+        <p>Carruseles 1 al 3 para vuelos nacionales. Carruseles 4 al 6 para vuelos internacionales con aduana.</p>
+      </div>
+
+      <div class="service-card">
+        <div class="service-card-header">
+          <div class="service-icon">📶</div>
+          <div>
+            <h3>Red WiFi & Carga</h3>
+            <span class="badge">Toda la Terminal</span>
+          </div>
+        </div>
+        <p>Conéctate gratis a <strong>ORBIT_AIRPORT_FREE</strong> sin clave. Hay estaciones de carga rápida en todas las salas de espera.</p>
+      </div>
+
+      <div class="service-card">
+        <div class="service-card-header">
+          <div class="service-icon">🚕</div>
+          <div>
+            <h3>Transporte & Taxis</h3>
+            <span class="badge">Nivel 1 • Puerta 4</span>
+          </div>
+        </div>
+        <p>Línea de taxis oficiales autorizados y parada de autobuses de conexión hacia el centro de la ciudad.</p>
+      </div>
+
+      <div class="service-card">
+        <div class="service-card-header">
+          <div class="service-icon">☕</div>
+          <div>
+            <h3>Cafetería & Duty Free</h3>
+            <span class="badge">Pasillo Central</span>
+          </div>
+        </div>
+        <p>Restaurantes, café criollo, farmacia y tiendas libres de impuestos abiertas las 24 horas.</p>
+      </div>
+
+      <div class="service-card" style="border-color: #0284c7; background: #0c1c38;">
+        <div class="service-card-header">
+          <div class="service-icon">🤖</div>
+          <div>
+            <h3>Asistente ORBIT</h3>
+            <span class="badge" style="background: #0369a1; color: #ffffff;">Servicio Activo</span>
+          </div>
+        </div>
+        <p>Estoy aquí en la terminal para orientarte. Pregúntame por voz tu destino o pide ver tu puerta de embarque.</p>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- MODAL DE DETALLE DE VUELO -->
+  <div id="modal-detalle" class="modal-overlay" onclick="cerrarModal(event)">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <span style="color: var(--primary); font-weight: 800; font-size: 0.9rem; text-transform: uppercase;">Detalles del Vuelo</span>
+          <h2 id="m-vuelo" style="font-size: 2rem; font-weight: 900; color: #fff;">AA 1204</h2>
+          <p id="m-aerolinea" style="color: #cbd5e1; font-weight: 700; font-size: 1.1rem;">American Airlines</p>
+        </div>
+        <div id="m-status-badge" class="status-badge status-boarding">EMBARCANDO</div>
+      </div>
+
+      <div class="modal-grid">
+        <div class="modal-field">
+          <div class="modal-label">Destino / Origen</div>
+          <div id="m-destino" class="modal-value">Miami (MIA)</div>
+        </div>
+        <div class="modal-field">
+          <div class="modal-label">Puerta de Salida</div>
+          <div id="m-puerta" class="modal-value" style="color: #fbbf24;">B-02</div>
+        </div>
+        <div class="modal-field">
+          <div class="modal-label">Hora Programada</div>
+          <div id="m-hora" class="modal-value">14:30</div>
+        </div>
+        <div class="modal-field">
+          <div class="modal-label">Tiempo hasta la Puerta</div>
+          <div id="m-caminar" class="modal-value" style="color: #38bdf8;">~3 min a pie</div>
+        </div>
+      </div>
+
+      <p id="m-nota" style="font-size: 0.95rem; color: #94a3b8; font-weight: 600; margin-bottom: 1.5rem; line-height: 1.4;">
+        Por favor dirígete a la puerta B-02 para el llamado de abordaje por grupos.
+      </p>
+
+      <button class="modal-close-btn" onclick="cerrarModal()">
+        ENTENDIDO
+      </button>
+    </div>
+  </div>
+
+  <div class="inactivity-status">
+    <span>⏱️</span>
+    <span>Auto-retorno en 20s de inactividad</span>
+  </div>
+
+  <script>
+    // DATOS LOCALES DE VUELOS
+    const VUELOS_SALIDAS = [
+      { hora: '14:30', vuelo: 'AA 1204', aerolinea: 'American Airlines', icon: '🇺🇸', destino: 'Miami', code: 'MIA', puerta: 'B-02', estado: 'EMBARCANDO', estadoClase: 'status-boarding', caminar: '~3 min', nota: 'Embarcando filas 1 a 4. Puerta en el ala Este.' },
+      { hora: '14:30', vuelo: 'IB 6401', aerolinea: 'Iberia', icon: '🇪🇸', destino: 'Madrid', code: 'MAD', puerta: 'A-04', estado: 'A TIEMPO', estadoClase: 'status-ontime', caminar: '~5 min', nota: 'Vuelo directo transatlántico a tiempo. Abordaje inicia en 15 min.' },
+      { hora: '15:15', vuelo: 'AV 0082', aerolinea: 'Avianca', icon: '🇨🇴', destino: 'Bogotá', code: 'BOG', puerta: 'A-07', estado: 'A TIEMPO', estadoClase: 'status-ontime', caminar: '~4 min', nota: 'A tiempo. Pasajeros en sala de espera.' },
+      { hora: '15:45', vuelo: 'CM 0221', aerolinea: 'Copa Airlines', icon: '🇵🇦', destino: 'Panamá', code: 'PTY', puerta: 'B-05', estado: 'A TIEMPO', estadoClase: 'status-ontime', caminar: '~4 min', nota: 'Conexiones para Centroamérica y el Caribe a tiempo.' },
+      { hora: '16:20', vuelo: 'DL 3310', aerolinea: 'Delta Air Lines', icon: '🇺🇸', destino: 'Atlanta', code: 'ATL', puerta: 'C-01', estado: 'RETRASADO (+30m)', estadoClase: 'status-delayed', caminar: '~6 min', nota: 'Retraso de 30 minutos por tráfico aéreo en ruta.' },
+      { hora: '17:00', vuelo: 'AF 0412', aerolinea: 'Air France', icon: '🇫🇷', destino: 'París', code: 'CDG', puerta: 'A-11', estado: 'A TIEMPO', estadoClase: 'status-ontime', caminar: '~7 min', nota: 'Vuelo a París Charles de Gaulle en horario previsto.' },
+      { hora: '17:35', vuelo: 'LH 0512', aerolinea: 'Lufthansa', icon: '🇩🇪', destino: 'Frankfurt', code: 'FRA', puerta: 'B-08', estado: 'A TIEMPO', estadoClase: 'status-ontime', caminar: '~5 min', nota: 'A tiempo. Documentación de viaje requerida en puerta.' }
+    ];
+
+    const VUELOS_LLEGADAS = [
+      { hora: '13:50', vuelo: 'AA 0915', aerolinea: 'American Airlines', icon: '🇺🇸', destino: 'Miami', code: 'MIA', puerta: 'B-02', estado: 'ATERRIZADO', estadoClase: 'status-boarding', caminar: 'Carrusel 4', nota: 'Aterrizó en pista 12L. Equipaje en carrusel 4.' },
+      { hora: '14:05', vuelo: 'IB 6400', aerolinea: 'Iberia', icon: '🇪🇸', destino: 'Madrid', code: 'MAD', puerta: 'A-04', estado: 'ATERRIZADO', estadoClase: 'status-boarding', caminar: 'Carrusel 5', nota: 'Desembarque en proceso en puerta A-04.' },
+      { hora: '14:40', vuelo: 'AV 0081', aerolinea: 'Avianca', icon: '🇨🇴', destino: 'Bogotá', code: 'BOG', puerta: 'A-07', estado: 'EN APROXIMACIÓN', estadoClase: 'status-ontime', caminar: 'Carrusel 2', nota: 'Aproximación final. Aterrizaje en 10 minutos.' },
+      { hora: '15:10', vuelo: 'CM 0220', aerolinea: 'Copa Airlines', icon: '🇵🇦', destino: 'Panamá', code: 'PTY', puerta: 'B-05', estado: 'EN VUELO', estadoClase: 'status-ontime', caminar: 'Carrusel 3', nota: 'En ruta dentro de horario programado.' },
+      { hora: '16:00', vuelo: 'LA 2410', aerolinea: 'LATAM Airlines', icon: '🇨🇱', destino: 'Santiago', code: 'SCL', puerta: 'A-02', estado: 'A TIEMPO', estadoClase: 'status-ontime', caminar: 'Carrusel 6', nota: 'Vuelo de largo alcance a tiempo.' }
+    ];
+
+    let tabActual = 'salidas';
+
+    // RENDERIZAR VUELOS
+    function renderVuelos() {
+      const container = document.getElementById('flights-container');
+      const lista = tabActual === 'salidas' ? VUELOS_SALIDAS : VUELOS_LLEGADAS;
+      
+      document.getElementById('col-destino').textContent = tabActual === 'salidas' ? 'Destino' : 'Origen';
+
+      container.innerHTML = lista.map((v, idx) => `
+        <div class="flight-row" onclick="mostrarDetalle(${idx})">
+          <div class="flight-time">${v.hora}</div>
+          <div class="flight-code">${v.vuelo}</div>
+          <div class="airline-box">
+            <span class="airline-badge">${v.icon}</span>
+            <span>${v.aerolinea}</span>
+          </div>
+          <div class="destination-box">
+            <span class="destination-city">${v.destino}</span>
+            <span class="destination-code">${v.code}</span>
+          </div>
+          <div><span class="gate-box">${v.puerta}</span></div>
+          <div><span class="status-badge ${v.estadoClase}">${v.estado}</span></div>
+        </div>
+      `).join('');
+    }
+
+    // PESTAÑAS
+    function cambiarTab(tab) {
+      tocarPantalla();
+      tabActual = tab;
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('tab-' + tab);
+      if (activeBtn) activeBtn.classList.add('active');
+
+      const viewVuelos = document.getElementById('view-vuelos');
+      const viewServicios = document.getElementById('view-servicios');
+
+      if (tab === 'servicios') {
+        viewVuelos.style.display = 'none';
+        viewServicios.style.display = 'grid';
+      } else {
+        viewVuelos.style.display = 'block';
+        viewServicios.style.display = 'none';
+        renderVuelos();
+      }
+    }
+
+    // MODAL DE DETALLE
+    function mostrarDetalle(idx) {
+      tocarPantalla();
+      reproducirChimeAeropuerto();
+      const lista = tabActual === 'salidas' ? VUELOS_SALIDAS : VUELOS_LLEGADAS;
+      const v = lista[idx];
+      if (!v) return;
+
+      document.getElementById('m-vuelo').textContent = v.vuelo;
+      document.getElementById('m-aerolinea').textContent = v.aerolinea;
+      document.getElementById('m-destino').textContent = `${v.destino} (${v.code})`;
+      document.getElementById('m-puerta').textContent = v.puerta;
+      document.getElementById('m-hora').textContent = v.hora;
+      document.getElementById('m-caminar').textContent = v.caminar;
+      document.getElementById('m-nota').textContent = v.nota;
+
+      const badge = document.getElementById('m-status-badge');
+      badge.textContent = v.estado;
+      badge.className = 'status-badge ' + v.estadoClase;
+
+      document.getElementById('modal-detalle').classList.add('active');
+    }
+
+    function cerrarModal() {
+      tocarPantalla();
+      document.getElementById('modal-detalle').classList.remove('active');
+    }
+
+    // AUDIO CHIME AEROPUERTO SINTETIZADO (Web Audio API)
+    function reproducirChimeAeropuerto() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+
+        const notas = [523.25, 659.25]; // C5 -> E5 (clásico chime de aeropuerto)
+        notas.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.18);
+          gain.gain.setValueAtTime(0.2, now + idx * 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.18 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.18);
+          osc.stop(now + idx * 0.18 + 0.45);
+        });
+      } catch(e) {}
+    }
+
+    // RELOJ EN VIVO
+    function actualizarReloj() {
+      const ahora = new Date();
+      const h = String(ahora.getHours()).padStart(2, '0');
+      const m = String(ahora.getMinutes()).padStart(2, '0');
+      const s = String(ahora.getSeconds()).padStart(2, '0');
+      const clockEl = document.getElementById('live-clock');
+      if (clockEl) clockEl.textContent = `${h}:${m}:${s}`;
+    }
+    setInterval(actualizarReloj, 1000);
+    actualizarReloj();
+
+    // TEMPORIZADOR DE INACTIVIDAD (20 SEGUNDOS)
+    const LIMITE_INACTIVIDAD = 20000;
+    let timerInactividad = null;
+
+    function tocarPantalla() {
+      if (timerInactividad) clearTimeout(timerInactividad);
+      timerInactividad = setTimeout(cerrarPantallaVuelos, LIMITE_INACTIVIDAD);
+      
+      // Notificar al servidor local
+      try {
+        fetch('/api/vuelos/touch', { method: 'POST' }).catch(() => {});
+      } catch (_) {}
+    }
+
+    function cerrarPantallaVuelos() {
+      console.log("Cerrando pantalla de vuelos...");
+      try {
+        fetch('/api/vuelos/close', { method: 'POST' }).catch(() => {});
+      } catch (_) {}
+
+      // Intentar cerrar ventana si el navegador lo permite
+      window.setTimeout(() => {
+        try { window.close(); } catch(_) {}
+      }, 200);
+    }
+
+    // Eventos de interacción del usuario
+    ['touchstart', 'pointerdown', 'mousedown', 'mousemove', 'keydown'].forEach(evt => {
+      window.addEventListener(evt, tocarPantalla, { passive: true });
+    });
+
+    // Iniciar
+    renderVuelos();
+    tocarPantalla();
+  </script>
+</body>
+</html>

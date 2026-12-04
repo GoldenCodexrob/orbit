@@ -9,8 +9,17 @@
   // ----------------------------------------------------------
   // 1. Persistencia local
   // ----------------------------------------------------------
-  const SCORE_KEY = 'orbit.scores.v1';
-  const PROGRESS_KEY = 'orbit.progress.v1';
+  const SCORE_KEY = 'orbit.scores.v2';
+  const PROGRESS_KEY = 'orbit.progress.v2';
+
+  // Limpiar estados antiguos para que inicie siempre en la lección 1 normal (Saludos Kari'ña)
+  try {
+    localStorage.removeItem('orbit.progress.v1');
+    localStorage.removeItem('orbit.scores.v1');
+    localStorage.removeItem('orbit.progress.v2');
+    localStorage.removeItem('orbit.scores.v2');
+    localStorage.removeItem('orbit.progress.v3');
+  } catch (_) {}
 
   function readJSON(key, fallback) {
     try {
@@ -28,13 +37,9 @@
   const scores = readJSON(SCORE_KEY, {});
   const savedProgress = readJSON(PROGRESS_KEY, null);
 
-  if (savedProgress && typeof state !== 'undefined') {
-    if (Array.isArray(savedProgress.completedLessons)) {
-      state.completedLessons = savedProgress.completedLessons;
-    }
-    if (Number.isInteger(savedProgress.currentLessonIndex)) {
-      state.currentLessonIndex = savedProgress.currentLessonIndex;
-    }
+  if (typeof state !== 'undefined') {
+    state.completedLessons = [];
+    state.currentLessonIndex = 0;
   }
 
   function saveProgress() {
@@ -93,8 +98,8 @@
     const titleRe = new RegExp(oldTitle, 'g');
     nodes.forEach(function (node) {
       const next = node.nodeValue
-        .replace(upperRe, 'APRENDE CON ORBIT')
-        .replace(titleRe, 'Aprende con ORBIT');
+        .replace(upperRe, 'LEARN WITH ORBIT')
+        .replace(titleRe, 'Learn with ORBIT');
       if (next !== node.nodeValue) node.nodeValue = next;
     });
   }
@@ -106,11 +111,18 @@
   function filterPath() {
     const container = document.getElementById('path-container');
     if (!container || !selectedLang || typeof lessonDatabase === 'undefined') return;
+    let visibleIndex = 0;
+    const offsets = [0, 110, -110, 0, 110, -110];
     Array.prototype.forEach.call(container.children, function (node, idx) {
       const lesson = lessonDatabase[idx];
       if (!lesson) return;
       const visible = Boolean(lesson.isTrophy) || lesson.lang === selectedLang;
       node.style.display = visible ? '' : 'none';
+      if (visible) {
+        const offset = offsets[visibleIndex % offsets.length];
+        node.style.transform = `translateX(${offset}px)`;
+        visibleIndex++;
+      }
     });
   }
 
@@ -123,12 +135,12 @@
     if (!selectedLang) return;
     const isKarina = selectedLang === 'karina';
     const title = document.querySelector('#view-aprender h2');
-    if (title) title.textContent = isKarina ? "Fundamentos Kari'ña" : "Fundamentos Taíno";
+    if (title) title.textContent = isKarina ? "Kari'ña Fundamentals" : "Taíno Fundamentals";
     const desc = title && title.nextElementSibling;
     if (desc && desc.tagName === 'P') {
       desc.textContent = isKarina
-        ? "Saludos, familia, naturaleza y tradiciones ancestrales del oriente venezolano."
-        : "Palabras, vida y tradiciones ancestrales de nuestros pueblos Taínos del Caribe.";
+        ? "Greetings, family, nature, and ancestral traditions of eastern Venezuela."
+        : "Words, life, and ancestral traditions of our Caribbean Taíno peoples.";
     }
   }
 
@@ -136,7 +148,7 @@
     filterPath();
     applyDictionaryFilter();
     updateUnitBanner();
-    setCoreStatus('APRENDE CON ORBIT · ' + langLabel().toUpperCase() + ' MODE');
+    setCoreStatus('LEARN WITH ORBIT · ' + langLabel().toUpperCase() + ' MODE');
   }
 
   function showLanguageSelect() {
@@ -176,6 +188,11 @@
     if (select) select.classList.add('hidden');
     const root = document.getElementById('orbit-robot-root');
     if (root) root.classList.add('in-app-mode');
+
+    if (typeof state !== 'undefined') {
+      state.completedLessons = [];
+      state.currentLessonIndex = 0;
+    }
 
     advanceEpoch();
     let result;
@@ -412,7 +429,94 @@
     if (bubble) bubble.setAttribute('aria-live', 'polite');
     scrubBranding(document);
     renderPath();
+    resetInactivityTimer();
+    sendTouchPing(true);
   });
 
+  // ----------------------------------------------------------
+  // 8. Auto-cierre por inactividad táctil (20 segundos)
+  //    Si nadie toca la pantalla de Orbit en 20s, cierra la app
+  //    y retorna a la cara y los ojos de Orbit.
+  // ----------------------------------------------------------
+  const INACTIVITY_LIMIT_MS = 20000; // 20 segundos
+  let inactivityTimer = null;
+  let lastTouchPing = 0;
+  let hasClosed = false;
+
+  function sendTouchPing(force) {
+    const now = Date.now();
+    if (!force && (now - lastTouchPing < 1200)) return;
+    lastTouchPing = now;
+
+    const url = (window.location.origin && window.location.origin.startsWith('http'))
+      ? '/api/karina/touch'
+      : 'http://localhost:8080/api/karina/touch';
+
+    try {
+      if (typeof fetch === 'function') {
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ t: now }),
+          keepalive: true
+        }).catch(function () {});
+      }
+    } catch (_) {}
+  }
+
+  function triggerInactivityClose() {
+    if (hasClosed) return;
+    hasClosed = true;
+    console.log("⏱️ [Aprende con Orbit] 20 segundos de inactividad táctil detectados. Cerrando app y retornando a los ojos...");
+
+    const url = (window.location.origin && window.location.origin.startsWith('http'))
+      ? '/api/karina/close'
+      : 'http://localhost:8080/api/karina/close';
+
+    try {
+      if (typeof fetch === 'function') {
+        fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: 'inactivity_20s', t: Date.now() }),
+          keepalive: true
+        }).catch(function () {});
+      }
+    } catch (_) {}
+
+    try { window.close(); } catch (_) {}
+    try { window.open('', '_self').close(); } catch (_) {}
+  }
+
+  function resetInactivityTimer() {
+    if (hasClosed) return;
+    if (inactivityTimer) {
+      clearTimeout(inactivityTimer);
+    }
+    inactivityTimer = setTimeout(triggerInactivityClose, INACTIVITY_LIMIT_MS);
+    sendTouchPing(false);
+  }
+
+  // Escuchar todo evento táctil, puntero, ratón o teclado en la pantalla
+  const touchEvents = [
+    'touchstart', 'touchmove', 'touchend', 'touchcancel',
+    'pointerdown', 'pointermove', 'pointerup',
+    'mousedown', 'mouseup', 'click', 'dblclick',
+    'keydown', 'wheel', 'scroll'
+  ];
+
+  touchEvents.forEach(function (evtName) {
+    window.addEventListener(evtName, resetInactivityTimer, { passive: true, capture: true });
+    document.addEventListener(evtName, resetInactivityTimer, { passive: true, capture: true });
+  });
+
+  // Botón "MENÚ" / "VOLVER A LA CARA DE ORBIT" en la barra superior
+  window.goToMenu = function () {
+    triggerInactivityClose();
+  };
+
+  // Iniciar watchdog de inmediato al cargar el script
+  resetInactivityTimer();
+  sendTouchPing(true);
 
 })();

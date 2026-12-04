@@ -80,7 +80,12 @@ unsigned long lastTime = 0;
 // SEGURIDAD Y WATCHDOG
 // ==========================================
 unsigned long lastCommandTime = 0;
-const unsigned long SAFETY_TIMEOUT_MS = 500; 
+const unsigned long SAFETY_TIMEOUT_MS = 1200; 
+
+// Gestión inteligente de relé sin clics mecánicos ni delays innecesarios
+const unsigned long RELE_IDLE_TIMEOUT_MS = 5000;
+unsigned long tiempoInicioReposo = 0;
+bool releEnergizado = false; 
 
 // =============================================================================
 // CONTROL DE VENTILADOR EN SEGUNDO PLANO (NON-BLOCKING)
@@ -98,7 +103,7 @@ bool fanAutoHabilitado = true;  // Habilitado en segundo plano por defecto
 // ==========================================
 // Frontal/Trasero: 20 cm (se mantienen exactamente igual)
 const uint16_t TOF_FRONT_THRESHOLD_MM = 200; // 20 cm = 200 mm
-const uint16_t TOF_BACK_THRESHOLD_MM  = 200; // 20 cm = 200 mm
+const uint16_t TOF_BACK_THRESHOLD_MM  = 100; // 10 cm = 100 mm
 // Laterales (L/R): 45 cm (15 cm más a cada lado: 30cm + 15cm)
 const uint16_t TOF_SIDE_THRESHOLD_MM  = 450; // 45 cm = 450 mm
 const uint16_t TOF_MIN_VALID_MM       = 25;  // 25 mm mínimo para descartar ruido
@@ -299,6 +304,12 @@ void loop() {
         cambiarEstado('X');
     }
 
+    // Apagar relé solo tras 5 segundos de inactividad total continua
+    if (estadoMovimiento == 'X' && releEnergizado && (currentTime - tiempoInicioReposo > RELE_IDLE_TIMEOUT_MS)) {
+        digitalWrite(pinRele, LOW);
+        releEnergizado = false;
+    }
+
     // --- 3. Lectura Round-Robin No Bloqueante de Sensores ToF y Batería ---
     if (currentTime - lastTurnTime >= TURN_INTERVAL_MS) {
         lastTurnTime = currentTime;
@@ -377,8 +388,14 @@ void loop() {
 void evaluarReaccionesToF() {
     if (!autoToFActivo) return;
     
-    // Si el robot está ejecutando un giro, NO evaluar reacciones ni retroceder
-    if (estadoMovimiento == 'G') {
+    // 🛑 SEGURIDAD: Si el robot está detenido en reposo ('X'), NUNCA girar o maniobrar solo
+    if (estadoMovimiento == 'X') {
+        retrocediendoPorToF = false;
+        return;
+    }
+
+    // Si el robot ya está ejecutando un giro ('G', 'L', 'R'), NO interrumpir con evasiones laterales
+    if (estadoMovimiento == 'G' || estadoMovimiento == 'L' || estadoMovimiento == 'R') {
         retrocediendoPorToF = false;
         return;
     }
@@ -495,20 +512,16 @@ void evaluarReaccionesToF() {
         return;
     }
 
-    // 4. SENSOR ATRÁS (EN FUNCIÓN NORMAL): Giro de 180 grados
+    // 4. SENSOR ATRÁS (EN FUNCIÓN NORMAL): Detener por seguridad
     if (obstaculoB) {
-        if (estadoMovimiento != 'X') {
-            detener();
-            cambiarEstado('X');
-            delay(100); // Parada previa de seguridad
-        }
+        detener();
+        cambiarEstado('X');
         lastTofReactionTime = ahora;
-        Serial.print(F("🔄 [ToF GIRO 180°] Obstáculo Trasero a "));
+        Serial.print(F("🛑 [ToF ATRÁS] Obstáculo Trasero a "));
         Serial.print(cache_distB);
         Serial.print(F(" mm (<= "));
         Serial.print(TOF_BACK_THRESHOLD_MM);
-        Serial.println(F(" mm) -> Girando 180°"));
-        iniciarGiro(180.0, 250);
+        Serial.println(F(" mm) -> ALTO TOTAL"));
         return;
     }
 }
@@ -759,12 +772,26 @@ void procesarComandoASCII(String cmd) {
         autoToFActivo = true;
         lastTofReactionTime = millis();
         Serial.println(F("ACK:OK_TOF"));
+        Serial.print(F("📊 [ToF Estado] F=")); Serial.print(cache_distF);
+        Serial.print(F("mm | B=")); Serial.print(cache_distB);
+        Serial.print(F("mm | L=")); Serial.print(cache_distL);
+        Serial.print(F("mm | R=")); Serial.print(cache_distR);
+        Serial.print(F("mm | Estado=")); Serial.print(estadoMovimiento);
+        Serial.println(F(" | AutoToF=ACTIVO"));
     }
     else if (cmd.equalsIgnoreCase("STOP ToF") || cmd == "AUTO_TOF,OFF" || cmd == "STOP_TOF") {
         autoToFActivo = false;
         retrocediendoPorToF = false;
         detener();
         Serial.println(F("ACK:STOP_TOF"));
+    }
+    else if (cmd == "TOF,READ" || cmd == "TOF_STATUS") {
+        Serial.print(F("📊 [ToF Lecturas] F=")); Serial.print(cache_distF);
+        Serial.print(F("mm | B=")); Serial.print(cache_distB);
+        Serial.print(F("mm | L=")); Serial.print(cache_distL);
+        Serial.print(F("mm | R=")); Serial.print(cache_distR);
+        Serial.print(F("mm | Estado=")); Serial.print(estadoMovimiento);
+        Serial.print(F(" | AutoToF=")); Serial.println(autoToFActivo ? F("ACTIVO") : F("PAUSADO"));
     }
 }
 
@@ -795,17 +822,17 @@ void enviarTelemetriaBinaria() {
 void cambiarEstado(char nuevoEstado) {
     if (estadoMovimiento == nuevoEstado) return;
     detener(); 
-    delay(40); 
     estadoMovimiento = nuevoEstado;
+    if (estadoMovimiento != 'S') retrocediendoPorToF = false;
     
-    if (estadoMovimiento != 'S') {
-        retrocediendoPorToF = false;
-    }
-
-    if (estadoMovimiento == 'X') {
-        digitalWrite(pinRele, LOW);
+    if (estadoMovimiento != 'X') {
+        if (!releEnergizado) {
+            digitalWrite(pinRele, HIGH);
+            releEnergizado = true;
+            delay(25);
+        }
     } else {
-        digitalWrite(pinRele, HIGH);      
+        tiempoInicioReposo = millis();
     }
 }
 

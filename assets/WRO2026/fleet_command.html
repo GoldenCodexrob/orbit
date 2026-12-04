@@ -130,6 +130,11 @@
                     <i class="fa-solid fa-qrcode"></i>
                     <span>QR Móvil</span>
                 </button>
+
+                <button onclick="cerrarDashboard()" class="px-3.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-xs font-bold text-rose-400 border border-rose-500/30 flex items-center gap-1.5 transition-all" title="Cerrar y volver a la cara de Orbit">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Volver a Ojos</span>
+                </button>
             </div>
         </div>
     </header>
@@ -847,10 +852,10 @@
     <script>
         // Configuración Oficial de Supabase (Cloud & Docker Local)
         const SUPABASE_CLOUD_URL = 'https://ieuxpahhgwfyyqipqfqn.supabase.co';
-        const SUPABASE_CLOUD_KEY = 'sb_publishable_5IjIAcDg3YiS9ClKHFgL8w_ViDIB1Wi';
+        const SUPABASE_CLOUD_KEY = 'YOUR_SUPABASE_PUBLISHABLE_KEY';
         
         // Llave JWT Oficial de Supabase Docker Local (Service Role con acceso total offline)
-        const SUPABASE_DOCKER_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoic3VwYWJhc2UiLCJpYXQiOjE3OTQyMzk5MzYsImV4cCI6MTk1MTkxOTkzNn0.c283nNqrPzleUY2-wycafDpc9scCyUH4OkmxAT-Mqfs';
+        const SUPABASE_DOCKER_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
         // Candidatos locales de Supabase Docker (Soporta puerto 8000 oficial en Raspberry Pi y puerto 54321)
         const LOCAL_DOCKER_ENDPOINTS = [
@@ -986,7 +991,7 @@
             },
             "patrocinadores": {
                 "orbit_1": [
-                    { "activo": true, "id": "casita_blanca", "nombre": "La Casita Blanca (Santurce, PR)", "vistas": 4, "promo": "Piña Colada Gratis", "pais": "🇵🇷 PR", "cat": "Gastronomía Criolla", "color": "text-cyan-400", "qr_file": "media/qr_casita_blanca.png", "url": "https://qr-orbitwro.vercel.app/casita-blanca" },
+                    { "activo": true, "id": "casita_blanca", "nombre": "La Casita Blanca (Santurce, PR)", "vistas": 4, "promo": "15% de Descuento", "pais": "🇵🇷 PR", "cat": "Gastronomía Criolla", "color": "text-cyan-400", "qr_file": "media/qr_casita_blanca.png", "url": "https://qr-orbitwro.vercel.app/casita-blanca" },
                     { "activo": true, "id": "chocobar", "nombre": "Chocobar Cortés (San Juan, PR)", "vistas": 1, "promo": "Churros Gratis", "pais": "🇵🇷 PR", "cat": "Chocolatería Artesanal", "color": "text-amber-500", "qr_file": "media/qr_chocobar_cortes.png", "url": "https://qr-orbitwro.vercel.app/chocobar" },
                     { "activo": true, "id": "hacienda", "nombre": "Hacienda Muñoz (San Lorenzo, PR)", "vistas": 1, "promo": "Tour 2x1 & Café", "pais": "🇵🇷 PR", "cat": "Ecoturismo & Café", "color": "text-emerald-400", "qr_file": "media/qr_hacienda_munoz.png", "url": "https://qr-orbitwro.vercel.app/hacienda" },
                     { "activo": true, "id": "toroverde", "nombre": "ToroVerde Adventure Park (Orocovis, PR)", "vistas": 1, "promo": "Pase Aventura 2x1", "pais": "🇵🇷 PR", "cat": "Aventura Extrema", "color": "text-green-400", "qr_file": "media/qr_toroverde.png", "url": "https://qr-orbitwro.vercel.app/toroverde" },
@@ -2383,6 +2388,15 @@
                 cerrarModalSponsorQR();
             }
         });
+
+        async function cerrarDashboard() {
+            try {
+                await fetch('/api/dashboard/close');
+            } catch(e) {}
+            try {
+                window.close();
+            } catch(e) {}
+        }
 
         // =========================================================================
         // INICIALIZACIÓN

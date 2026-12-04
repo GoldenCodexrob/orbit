@@ -816,7 +816,7 @@ class RobotFaceApp:
                         self.mirar_a(self.mirada_target_x / self.config["max_desplazamiento_mirada"], -1.0)
                     elif event.key == pygame.K_k:
                         import os
-                        karina_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "media", "karina.jpg")
+                        karina_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "media", "karina.jpg")
                         if self.target_transicion_media == 0.0:
                             self._cargar_imagen_media(karina_path)
                             self.target_transicion_media = 1.0
